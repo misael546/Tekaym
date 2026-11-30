@@ -608,6 +608,7 @@ if((location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSe
   jump:()=>{player.jumpVelocity=6.6;player.grounded=false;fallPeakY=controls.object.position.y;return player.jumpVelocity;},
   spawnTrainingZombie:()=>{worldClock=660;nightActive=false;let z=zombies.find(item=>item.userData.id==='e2e-training-zombie');if(!z){z=new THREE.Group();const material=new THREE.MeshStandardMaterial({color:0x477a52});const body=new THREE.Mesh(new THREE.BoxGeometry(.58,.78,.3),material);body.position.y=.94;z.add(body);const head=new THREE.Mesh(new THREE.BoxGeometry(.46,.46,.42),material);head.position.y=1.58;z.add(head);z.userData={id:'e2e-training-zombie',hp:45,speed:0,phase:0};zombies.push(z);scene.add(z);}const forward=horizontalPlayerForward();z.position.copy(controls.object.position).addScaledVector(forward,1.2);z.position.y-=.8;player.cooldown=0;connected=false;z.userData.hp=45;z.visible=true;return z.userData.hp;},
   refreshDirector:()=>{aiDirectorLastCheck=0;updateAIDirector(performance.now());return {...aiWorldDirective};},
+  setWeatherForTest:(weather,intensity=0)=>{if(!['clear','cloudy','fog','rain','storm'].includes(weather))throw new RangeError('Invalid test weather');const amount=Math.max(0,Math.min(1,Number(intensity)||0));aiWorldDirective={...aiWorldDirective,weather,weatherIntensity:amount};aiDirectorMemory={...aiDirectorMemory,weather,weatherIntensity:amount};return {...aiWorldDirective};},
   save:()=>saveWorld()
  })});
 }
