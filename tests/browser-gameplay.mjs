@@ -32,7 +32,7 @@ try{
  await page.waitForTimeout(100);
  const jumped=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  assert.ok(!jumped.grounded&&jumped.jumpVelocity>0,'jump must activate upward movement');
- await page.evaluate(()=>window.__TEKAYM_E2E__.spawnTrainingZombie());
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.groundPlayer();window.__TEKAYM_E2E__.spawnTrainingZombie();});
  await page.locator('#knifeHit').click();
  await page.waitForTimeout(100);
  const attacked=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
