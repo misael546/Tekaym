@@ -95,6 +95,11 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
     weatherIntensity = nextWeather.intensity;
     weatherCooldown = 24 + Math.floor(seededUnit(seed, tick, 23) * 18);
   }
+  const difficultyThreat = difficulty === 'easy' ? .82 : difficulty === 'hard' ? 1.28 : 1;
+  const weatherThreat = weather === 'storm' ? 1.18 : weather === 'fog' ? 1.1 : weather === 'rain' ? .94 : 1;
+  const zombieSpeedMultiplier = clamp((.78 + pressure / 230) * difficultyThreat * weatherThreat, .62, 1.72);
+  const zombieAwareness = isNight ? (weather === 'fog' ? 19 : weather === 'storm' ? 12 : 15) : 0;
+  const wildlifeActivity = weather === 'storm' ? .22 : weather === 'rain' ? .62 : weather === 'fog' ? .78 : isNight ? .35 : 1;
 
   let event = 'none';
   let eventIntensity = 0;
@@ -120,7 +125,7 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
     spawns, event, eventIntensity, pressure: Math.round(pressure * 100) / 100,
     nextCheckMs: 3000, isNight, canSpawn, spawnBudget,
     difficulty, mode, memory: nextMemory,
-    world: { phase, timeScale, isNight, weather, weatherIntensity }
+    world: { phase, timeScale, isNight, weather, weatherIntensity, zombieSpeedMultiplier, zombieAwareness, wildlifeActivity }
   };
 }
 
