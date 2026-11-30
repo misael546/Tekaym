@@ -43,7 +43,8 @@ try{
  await page.waitForTimeout(700);
  await page.locator('#knifeHit').click();
  const secondHit=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- check(secondHit.zombieHealth.some(h=>h<firstZombieHealth),'attack must work again after cooldown');
+ check(secondHit.cooldown===0,'attack cooldown must finish after waiting; snapshot='+JSON.stringify(secondHit));
+ check(secondHit.zombieHealth.some(h=>h<firstZombieHealth),'attack must work again after cooldown; first='+firstZombieHealth+' snapshot='+JSON.stringify(secondHit));
  await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(660));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
  check(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().night),'world must enter night at the configured night boundary');
