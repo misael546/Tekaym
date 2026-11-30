@@ -27,9 +27,7 @@ try{
  await page.keyboard.down('KeyW');await page.waitForTimeout(550);await page.keyboard.up('KeyW');
  const moved=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  assert.ok(Math.hypot(moved.position.x-initial.position.x,moved.position.z-initial.position.z)>.35,'WASD movement must change player position');
- await page.evaluate(()=>window.__TEKAYM_E2E__.groundPlayer());
- const beforeJump=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- await page.evaluate(()=>window.__TEKAYM_E2E__.jump());
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.groundPlayer();window.__TEKAYM_E2E__.jump();});
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
  await page.waitForTimeout(100);
  const jumped=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
@@ -59,9 +57,7 @@ try{
  await phone.locator('#dpadUp').dispatchEvent('pointerup',{pointerId:91,pointerType:'touch',isPrimary:true});
  const afterMove=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  assert.ok(Math.hypot(afterMove.position.x-beforeMove.position.x,afterMove.position.z-beforeMove.position.z)>.25,'touch d-pad must move the player');
- await phone.evaluate(()=>window.__TEKAYM_E2E__.groundPlayer());
- const beforeTouchJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- await phone.locator('#touchJump').dispatchEvent('pointerdown',{pointerId:92,pointerType:'touch',isPrimary:true});
+ await phone.evaluate(()=>{window.__TEKAYM_E2E__.groundPlayer();document.querySelector('#touchJump').dispatchEvent(new PointerEvent('pointerdown',{pointerId:92,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true}));});
  await phone.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
  await phone.waitForTimeout(100);
  const afterJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
