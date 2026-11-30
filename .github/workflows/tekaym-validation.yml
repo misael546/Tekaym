@@ -276,3 +276,26 @@ jobs:
         run: |
           node --test tests/ai-director.test.mjs
           node --check src/ai-director.mjs
+
+      - name: Install Chromium for player-style browser tests
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+
+      - name: Play Tekaym in Chromium — desktop and touch layouts
+        run: |
+          mkdir -p artifacts/browser
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/tekaym-http.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          TEKAYM_BASE_URL=http://127.0.0.1:4173 node tests/browser-smoke.mjs
+
+      - name: Upload Chromium gameplay screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tekaym-chromium-gameplay
+          path: artifacts/browser/
+          if-no-files-found: ignore
