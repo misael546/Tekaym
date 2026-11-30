@@ -40,7 +40,7 @@ try{
  await page.locator('#knifeHit').click();
  const cooldownAttack=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(cooldownAttack.zombieHealth.find(h=>h<45)===firstZombieHealth,'attack cooldown must prevent repeated hits');
- await page.waitForTimeout(700);
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().cooldown===0,{timeout:8000});
  await page.locator('#knifeHit').click();
  const secondHit=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(secondHit.cooldown===0,'attack cooldown must finish after waiting; snapshot='+JSON.stringify(secondHit));
