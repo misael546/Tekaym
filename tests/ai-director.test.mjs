@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAIDirector, evaluateDirector, validateDirectorSnapshot } from '../src/ai-director.js';
+import { createAIDirector, evaluateDirector, validateDirectorSnapshot } from '../src/ai-director.mjs';
 
 test('TEKAYM AI DIRECTOR — batería de 100 pruebas independientes', async (t) => {
   await t.test('001 · no supera el límite de población 1', () => { assert.equal((()=>{const r=evaluateDirector({timeOfDay:800,difficulty:'hard',playerHp:100,hunger:100,thirst:100,nearbyZombies:0,maxZombies:18,seed:1,tick:1});return r.spawns.reduce((n,s)=>n+s.count,0)<=Math.max(0,18-0)})(), true, 'El director nunca debe rebasar el máximo de zombis.'); });
