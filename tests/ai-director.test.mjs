@@ -114,3 +114,16 @@ test('validador reporta múltiples errores sin lanzar excepciones', () => {
   const result = validateDirectorSnapshot({playerHp: 101, timeOfDay: 1200, maxZombies: 41, playerCount: 0});
   assert.equal(result.ok, false); assert.equal(result.errors.length, 4);
 });
+
+
+test('el director genera zombis progresivamente durante una noche', () => {
+  let memory = createAIDirector({ seed: 2026 });
+  let total = 0;
+  for (let tick = 1; tick <= 24; tick++) {
+    const result = evaluateDirector({ timeOfDay: 800, mode: 'survival', difficulty: 'normal', playerHp: 100, hunger: 100, thirst: 100, nearbyZombies: total, maxZombies: 18, seed: 2026, tick }, memory);
+    memory = result.memory;
+    total += result.spawns.reduce((sum, spawn) => sum + spawn.count, 0);
+  }
+  assert.ok(total > 0, 'El director debe producir apariciones graduales en una noche sin protección.');
+  assert.ok(total <= 18, 'El total generado no debe superar el límite de población.');
+});
