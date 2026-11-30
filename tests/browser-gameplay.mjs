@@ -35,7 +35,7 @@ try{
  await page.locator('#knifeHit').click();
  await page.waitForTimeout(100);
  const attacked=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- check(attacked.zombieHealth.some(h=>h<45),'attack button must damage a zombie in front of the player');
+ check(attacked.zombieHealth.some(h=>h<45),'attack button must damage a zombie in front of the player; snapshot='+JSON.stringify(attacked));
  const firstZombieHealth=attacked.zombieHealth.find(h=>h<45);
  await page.locator('#knifeHit').click();
  const cooldownAttack=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
