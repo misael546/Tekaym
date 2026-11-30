@@ -271,3 +271,9 @@ jobs:
           if(worker.includes('cell.x')||worker.includes('cell.z')) throw new Error('A stale prison-cell spawn variable would break the server');
           console.log('Multiplayer session lifecycle and spawn checks passed');
           NODE
+
+      - name: Run TEKAYM AI Director — 100 regression tests
+        run: |
+          node --experimental-default-type=module --test tests/ai-director.test.mjs
+          cp src/ai-director.js /tmp/tekaym-ai-director.mjs
+          node --check /tmp/tekaym-ai-director.mjs
