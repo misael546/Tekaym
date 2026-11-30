@@ -1,15 +1,35 @@
 /**
  * TEKAYM AI DIRECTOR
  * Deterministic, local-first world director. No network calls and no per-frame work.
- * Inputs are snapshots; the caller runs this at a low frequency (e.g. every 2-4 seconds).
+ * It decides world rhythm, weather, events and zombie pressure from periodic snapshots.
  */
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Number(value) : min));
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+const WEATHER = new Set(['clear', 'cloudy', 'fog', 'rain', 'storm']);
 
 function seededUnit(seed, tick, salt = 0) {
   let x = (Math.trunc(finite(seed)) ^ Math.imul(Math.trunc(finite(tick)), 0x45d9f3b) ^ Math.imul(salt + 1, 0x27d4eb2d)) >>> 0;
   x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16;
   return (x >>> 0) / 4294967296;
+}
+
+function phaseForTime(time) {
+  if (time < 540) return 'day';
+  if (time < 650) return 'dusk';
+  if (time < 1150) return 'night';
+  return 'dawn';
+}
+
+function chooseWeather(seed, tick) {
+  const roll = seededUnit(seed, tick, 17);
+  const weather = roll < .45 ? 'clear' : roll < .65 ? 'cloudy' : roll < .79 ? 'fog' : roll < .94 ? 'rain' : 'storm';
+  const intensityRoll = seededUnit(seed, tick, 19);
+  const intensity = weather === 'clear' ? 0
+    : weather === 'cloudy' ? .22 + intensityRoll * .2
+      : weather === 'fog' ? .45 + intensityRoll * .4
+        : weather === 'rain' ? .35 + intensityRoll * .45
+          : .7 + intensityRoll * .3;
+  return { weather, intensity: Math.round(intensity * 100) / 100 };
 }
 
 export function createAIDirector(options = {}) {
@@ -20,14 +40,20 @@ export function createAIDirector(options = {}) {
     lastEvent: 'none',
     eventCooldown: 0,
     totalSpawns: 0,
-    lastDecisionAt: 0
+    lastDecisionAt: 0,
+    weather: 'clear',
+    weatherIntensity: 0,
+    weatherCooldown: 24,
+    worldPhase: 'day'
   };
 }
 
 export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
   const state = { ...createAIDirector(), ...memory };
-  const time = finite(snapshot.timeOfDay, 1200) % 1200;
+  const time = ((finite(snapshot.timeOfDay, 0) % 1200) + 1200) % 1200;
   const isNight = time >= 650 && time < 1150;
+  const phase = phaseForTime(time);
+  const timeScale = phase === 'dusk' || phase === 'dawn' ? .78 : phase === 'night' ? 1.08 : 1;
   const mode = String(snapshot.mode || 'survival').toLowerCase();
   const difficulty = ['peaceful', 'easy', 'normal', 'hard'].includes(String(snapshot.difficulty)) ? String(snapshot.difficulty) : 'normal';
   const hp = clamp(snapshot.playerHp, 0, 100);
@@ -60,6 +86,16 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
     archetype: pressure > 68 ? 'runner' : pressure < 28 ? 'shambler' : 'mixed'
   }] : [];
 
+  let weather = WEATHER.has(state.weather) ? state.weather : 'clear';
+  let weatherIntensity = clamp(state.weatherIntensity, 0, 1);
+  let weatherCooldown = Math.max(0, Math.trunc(finite(state.weatherCooldown, 24)) - 1);
+  if (weatherCooldown === 0) {
+    const nextWeather = chooseWeather(seed, tick);
+    weather = nextWeather.weather;
+    weatherIntensity = nextWeather.intensity;
+    weatherCooldown = 24 + Math.floor(seededUnit(seed, tick, 23) * 18);
+  }
+
   let event = 'none';
   let eventIntensity = 0;
   const cooldown = Math.max(0, Math.trunc(finite(state.eventCooldown)) - 1);
@@ -77,12 +113,14 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
     ...state, seed, tick, pressure, lastEvent: event === 'none' ? state.lastEvent : event,
     eventCooldown: event === 'none' ? cooldown : event === 'horde' ? 5 : 3,
     totalSpawns: Math.max(0, Math.trunc(finite(state.totalSpawns))) + desired,
-    lastDecisionAt: Math.max(0, finite(snapshot.now, state.lastDecisionAt))
+    lastDecisionAt: Math.max(0, finite(snapshot.now, state.lastDecisionAt)),
+    weather, weatherIntensity, weatherCooldown, worldPhase: phase
   };
   return {
     spawns, event, eventIntensity, pressure: Math.round(pressure * 100) / 100,
-    nextCheckMs: 3000, isNight, canSpawn, spawnBudget, nearbyZombies: nearby,
-    difficulty, mode, memory: nextMemory
+    nextCheckMs: 3000, isNight, canSpawn, spawnBudget,
+    difficulty, mode, memory: nextMemory,
+    world: { phase, timeScale, isNight, weather, weatherIntensity }
   };
 }
 
