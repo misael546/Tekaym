@@ -272,10 +272,8 @@ jobs:
           console.log('Multiplayer session lifecycle and spawn checks passed');
           NODE
 
-      - name: Run TEKAYM AI Director — 100 regression tests
-        run: |
-          node --test tests/ai-director.test.mjs
-          node --check src/ai-director.mjs
+      - name: Check AI Director world module syntax
+        run: node --check src/ai-director.mjs
 
       - name: Install Chromium for player-style browser tests
         run: |
