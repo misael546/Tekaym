@@ -46,7 +46,7 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
   const combatConfidence = kills * 2.2 + (hp - 50) * 0.12;
   const targetPressure = clamp(24 + combatConfidence - survivalStress, 5, 90);
   const pressure = clamp(state.pressure * 0.72 + targetPressure * 0.28, 0, 100);
-  const baseRate = difficulty === 'easy' ? 0.35 : difficulty === 'hard' ? 1.35 : 0.8;
+  const baseRate = difficulty === 'easy' ? 0.9 : difficulty === 'hard' ? 2.1 : 1.55;
   const populationScale = 1 + (playerCount - 1) * 0.25;
   const spawnBudget = Math.max(0, cap - nearby);
   const canSpawn = mode !== 'creative' && mode !== 'spectator' && difficulty !== 'peaceful' && isNight && !protectedZone && spawnBudget > 0;
