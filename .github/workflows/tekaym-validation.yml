@@ -291,6 +291,7 @@ jobs:
             sleep 1
           done
           TEKAYM_BASE_URL=http://127.0.0.1:4173 node tests/browser-smoke.mjs
+          TEKAYM_BASE_URL=http://127.0.0.1:4173 node tests/browser-gameplay.mjs
 
       - name: Upload Chromium gameplay screenshots
         if: always()
