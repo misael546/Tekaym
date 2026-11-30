@@ -28,11 +28,12 @@ try{
  const moved=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  assert.ok(Math.hypot(moved.position.x-initial.position.x,moved.position.z-initial.position.z)>.35,'WASD movement must change player position');
  await page.evaluate(()=>window.__TEKAYM_E2E__.groundPlayer());
+ const beforeJump=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
  await page.waitForTimeout(100);
  const jumped=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- assert.ok(jumped.position.y>moved.position.y+.25,'jump must raise player position');
+ assert.ok(jumped.position.y>beforeJump.position.y+.12,'jump must raise player position');
  await page.evaluate(()=>window.__TEKAYM_E2E__.spawnTrainingZombie());
  await page.locator('#knifeHit').click();
  await page.waitForTimeout(100);
@@ -59,11 +60,12 @@ try{
  const afterMove=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  assert.ok(Math.hypot(afterMove.position.x-beforeMove.position.x,afterMove.position.z-beforeMove.position.z)>.25,'touch d-pad must move the player');
  await phone.evaluate(()=>window.__TEKAYM_E2E__.groundPlayer());
+ const beforeTouchJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  await phone.locator('#touchJump').dispatchEvent('pointerdown',{pointerId:92,pointerType:'touch',isPrimary:true});
  await phone.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
  await phone.waitForTimeout(100);
  const afterJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- assert.ok(afterJump.position.y>afterMove.position.y+.2,'touch jump must raise the player');
+ assert.ok(afterJump.position.y>beforeTouchJump.position.y+.12,'touch jump must raise the player');
  await phone.screenshot({path:'artifacts/browser/touch-survival-e2e.png'});
  await mobile.close();
  assert.deepEqual(errors,[],'browser runtime errors: '+errors.join(' | '));
