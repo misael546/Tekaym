@@ -63,7 +63,7 @@ try{
  await page.locator('#inventoryModal:not(.hidden)').waitFor();
  check(await page.locator('#inventoryModal').isVisible(),'inventory must open during gameplay');
  await page.locator('#closeInventory').click();
- await page.locator('#inventoryModal.hidden').waitFor();
+ await page.locator('#inventoryModal').waitFor({state:'hidden'});
  check(await page.locator('#inventoryModal').isHidden(),'inventory must close without leaving gameplay');
  await page.evaluate(()=>window.__TEKAYM_E2E__.save());
  const savedWorld=await page.evaluate(()=>JSON.parse(localStorage.getItem('tekaym-voxel-save-v2-'+localStorage.getItem('tekaym-last-world'))||'null'));
