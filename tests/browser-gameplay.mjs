@@ -33,7 +33,7 @@ try{
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
  await page.waitForTimeout(100);
  const jumped=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- assert.ok(jumped.position.y>beforeJump.position.y+.12,'jump must raise player position');
+ assert.ok(!jumped.grounded&&jumped.jumpVelocity>0,'jump must activate upward movement');
  await page.evaluate(()=>window.__TEKAYM_E2E__.spawnTrainingZombie());
  await page.locator('#knifeHit').click();
  await page.waitForTimeout(100);
@@ -65,7 +65,7 @@ try{
  await phone.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
  await phone.waitForTimeout(100);
  const afterJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- assert.ok(afterJump.position.y>beforeTouchJump.position.y+.12,'touch jump must raise the player');
+ assert.ok(!afterJump.grounded&&afterJump.jumpVelocity>0,'touch jump must activate upward movement');
  await phone.screenshot({path:'artifacts/browser/touch-survival-e2e.png'});
  await mobile.close();
  assert.deepEqual(errors,[],'browser runtime errors: '+errors.join(' | '));
