@@ -56,6 +56,13 @@ try{
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===false);
  const dayWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(!dayWorld.night&&dayWorld.worldDirective.phase==='day','AI Director must return the world to daytime');
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('rain',.85));
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().rainVisible===true);
+ const rainyWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(rainyWorld.worldDirective.weather==='rain'&&rainyWorld.rainVisible,'rain directive must render visible rain particles');
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().rainVisible===false);
+ check(!(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().rainVisible)),'clear weather must hide rain particles');
  await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(660));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
  const beforeNeeds=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
@@ -69,11 +76,12 @@ try{
  await page.locator('#closeInventory').click();
  await page.locator('#inventoryModal').waitFor({state:'hidden'});
  check(await page.locator('#inventoryModal').isHidden(),'inventory must close without leaving gameplay');
+ const weatherBeforeSave=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().worldDirective.weather);
  await page.evaluate(()=>window.__TEKAYM_E2E__.save());
  const savedWorld=await page.evaluate(()=>JSON.parse(localStorage.getItem('tekaym-voxel-save-v2-'+localStorage.getItem('tekaym-last-world'))||'null'));
  check(Boolean(savedWorld),'world progress must be persisted');
  check(Number.isFinite(savedWorld?.worldClock),'saved world must preserve its day-night clock');
- check(savedWorld?.worldWeather===dayWorld.worldDirective.weather,'saved world must preserve AI Director weather');
+ check(savedWorld?.worldWeather===weatherBeforeSave,'saved world must preserve AI Director weather');
  await page.screenshot({path:'artifacts/browser/desktop-survival-e2e.png'});
  await desktop.close();
 
