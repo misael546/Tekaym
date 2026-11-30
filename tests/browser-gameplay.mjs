@@ -46,12 +46,16 @@ try{
  await page.locator('#knifeHit').click();
  const secondHit=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(secondHit.zombieHealth.some(h=>h<firstZombieHealth),'attack must work again after cooldown; first='+firstZombieHealth+' snapshot='+JSON.stringify(secondHit));
- await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(660));
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setClock(660);window.__TEKAYM_E2E__.refreshDirector();});
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
- check(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().night),'world must enter night at the configured night boundary');
- await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(200));
+ const nightWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(nightWorld.night,'world must enter night at the configured night boundary');
+ check(nightWorld.worldDirective.phase==='night'&&nightWorld.worldDirective.timeScale>1,'AI Director must govern the night phase and cycle rate');
+ check(['clear','cloudy','fog','rain','storm'].includes(nightWorld.worldDirective.weather)&&nightWorld.worldDirective.weatherIntensity>=0&&nightWorld.worldDirective.weatherIntensity<=1,'AI Director must provide a valid persistent weather directive');
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setClock(200);window.__TEKAYM_E2E__.refreshDirector();});
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===false);
- check(!(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().night)),'world must return to daytime when the clock is advanced to day');
+ const dayWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(!dayWorld.night&&dayWorld.worldDirective.phase==='day','AI Director must return the world to daytime');
  await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(660));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
  const beforeNeeds=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
@@ -69,6 +73,7 @@ try{
  const savedWorld=await page.evaluate(()=>JSON.parse(localStorage.getItem('tekaym-voxel-save-v2-'+localStorage.getItem('tekaym-last-world'))||'null'));
  check(Boolean(savedWorld),'world progress must be persisted');
  check(Number.isFinite(savedWorld?.worldClock),'saved world must preserve its day-night clock');
+ check(savedWorld?.worldWeather===dayWorld.worldDirective.weather,'saved world must preserve AI Director weather');
  await page.screenshot({path:'artifacts/browser/desktop-survival-e2e.png'});
  await desktop.close();
 
@@ -82,7 +87,6 @@ try{
  check(Math.hypot(afterMove.position.x-beforeMove.position.x,afterMove.position.z-beforeMove.position.z)>.25,'touch d-pad must move the player');
  await phone.evaluate(()=>{window.__TEKAYM_E2E__.groundPlayer();document.querySelector('#touchJump').dispatchEvent(new PointerEvent('pointerdown',{pointerId:92,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true}));});
  await phone.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
- await phone.waitForTimeout(100);
  const afterJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(!afterJump.grounded&&afterJump.jumpVelocity>0,'touch jump must activate upward movement');
  await phone.screenshot({path:'artifacts/browser/touch-survival-e2e.png'});
