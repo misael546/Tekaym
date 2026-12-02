@@ -216,19 +216,28 @@ export function createVoxelWorld(scene, seedValue=7919) {
               // Build a distinct pixel-art palette for each block instead of tinting every face uniformly.
               let tileColor = base.clone();
               const fleck = hash(x * 47 + px * 19 + face * 7 + id, y * 31 + py * 23, z * 53 + seed);
-              if (id === BLOCK.GRASS && face !== 2 && face !== 3) {
+              if (id === BLOCK.GRASS && face === 2) {
+                const grassPixel = hash(x * 17 + px * 31, z * 19 + py * 23, seed + face * 13);
+                tileColor = grassPixel > 0.78 ? new THREE.Color(0x9bd66b) : grassPixel < 0.16 ? new THREE.Color(0x4f873c) : new THREE.Color(0x75ad4d);
+              } else if (id === BLOCK.GRASS && face !== 3) {
                 tileColor = px === 3 ? new THREE.Color(0x557c35) : new THREE.Color(0x76503a);
                 if (px === 3) tileVariation *= 0.9 + fleck * 0.18;
               } else if (id === BLOCK.GRASS && face === 3) {
                 tileColor = new THREE.Color(0x5b4937);
               } else if (id === BLOCK.WOOD && face === 2) {
-                tileColor = fleck > 0.55 ? new THREE.Color(0xb48a53) : new THREE.Color(0x8a633b);
+                const ring = hash(x * 23 + px * 7, z * 29 + py * 11, seed);
+                tileColor = ring > 0.62 ? new THREE.Color(0xc2965c) : ring < 0.2 ? new THREE.Color(0x684326) : new THREE.Color(0x9a7044);
+              } else if (id === BLOCK.WOOD && face !== 2 && face !== 3) {
+                tileColor = py === 0 ? new THREE.Color(0x70482b) : py === 1 ? new THREE.Color(0x9b7044) : new THREE.Color(0x80532f);
               } else if (id === BLOCK.WOOD && face === 3) {
                 tileColor = fleck > 0.55 ? new THREE.Color(0x78502e) : new THREE.Color(0x9b7447);
               } else if ([BLOCK.COAL_ORE, BLOCK.IRON_ORE, BLOCK.GOLD_ORE, BLOCK.DIAMOND_ORE].includes(id)) {
-                tileColor = new THREE.Color(0x77766f);
-                const oreChance = id === BLOCK.COAL_ORE ? 0.32 : 0.25;
-                if (fleck > 1 - oreChance) tileColor = base.clone().multiplyScalar(0.78 + fleck * 0.28);
+                tileColor = id === BLOCK.DIAMOND_ORE ? new THREE.Color(0x687b7c) : new THREE.Color(0x77766f);
+                const oreChance = id === BLOCK.COAL_ORE ? 0.34 : id === BLOCK.DIAMOND_ORE ? 0.38 : 0.29;
+                if (fleck > 1 - oreChance) {
+                  const oreCore = id === BLOCK.COAL_ORE ? 0x242629 : id === BLOCK.IRON_ORE ? 0xc18e72 : id === BLOCK.GOLD_ORE ? 0xf2c84b : 0x5ef4ed;
+                  tileColor = new THREE.Color(oreCore).multiplyScalar(0.84 + fleck * 0.3);
+                }
                 tileVariation = 0.88 + hash(x + px * 5, y + py * 7, z + face * 11 + seed) * 0.22;
               } else if (id === BLOCK.STONE || id === BLOCK.FURNACE) {
                 if (fleck > 0.84) tileColor = new THREE.Color(0x96958d);
