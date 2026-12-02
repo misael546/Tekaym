@@ -136,6 +136,18 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
   };
 }
 
+export function getSurvivalRates(weather = 'clear', phase = 'day') {
+  const rates = {
+    clear: { hunger: 0.18, thirst: phase === 'day' ? 0.28 : 0.22 },
+    cloudy: { hunger: 0.18, thirst: 0.24 },
+    fog: { hunger: 0.18, thirst: 0.22 },
+    rain: { hunger: 0.20, thirst: 0.12 },
+    storm: { hunger: 0.24, thirst: 0.18 }
+  };
+  const selected = rates[WEATHER.has(weather) ? weather : 'clear'];
+  return { hunger: selected.hunger, thirst: selected.thirst };
+}
+
 export function validateDirectorSnapshot(snapshot = {}) {
   const errors = [];
   if (snapshot.playerHp != null && (!Number.isFinite(Number(snapshot.playerHp)) || Number(snapshot.playerHp) < 0 || Number(snapshot.playerHp) > 100)) errors.push('playerHp must be between 0 and 100');
