@@ -350,6 +350,61 @@ function renderSavedWorlds(){
  const status=$('menuStatus');if(status)status.textContent=worlds.length?worlds.length+' mundo(s) guardado(s) en este dispositivo.':'Crea tu primer mundo para empezar.';
 }
 let currentWorldMeta={id:'local-default',name:'Mi mundo',seed:7919,mode:'survival',difficulty:'normal'};
+let creativeInventoryBackup=null;
+function setWorldMode(mode,{announce=true}={}){
+ const next=mode==='creative'?'creative':'survival',previous=currentWorldMeta.mode;
+ if(previous===next)return false;
+ if(next==='creative'){
+  creativeInventoryBackup={inventory:{...inventory},hotbarSlots:[...hotbarSlots],selectedHotbar};
+  currentWorldMeta.mode='creative';
+  for(const id of Object.keys(inventory))inventory[id]=9999;
+  hotbarSlots=Object.keys(inventory).slice(0,8);selectedHotbar=0;
+  player.hp=player.maxHp;player.stamina=100;player.hunger=100;player.thirst=100;player.dead=false;
+  creativeFlying=false;player.grounded=true;player.jumpVelocity=0;autoJump=null;
+  for(const z of zombies)z.visible=false;
+ }else{
+  currentWorldMeta.mode='survival';
+  const backup=creativeInventoryBackup;
+  if(backup){for(const id of Object.keys(inventory))inventory[id]=Math.max(0,Number(backup.inventory[id])||0);hotbarSlots=[...backup.hotbarSlots];selectedHotbar=backup.selectedHotbar;creativeInventoryBackup=null;}
+  else{for(const id of Object.keys(inventory))inventory[id]=0;hotbarSlots=Array(8).fill(null);selectedHotbar=0;}
+  creativeFlying=false;player.grounded=true;player.jumpVelocity=0;autoJump=null;
+ }
+ const creative=next==='creative';
+ const needs=document.querySelector('#hud .needs');if(needs)needs.style.display=creative?'none':'';
+ if(zoneText)zoneText.textContent=creative?'MODO CREATIVO':'SUPERVIVENCIA';
+ if(hint)hint.textContent=creative?'CREATIVO · Doble toque en brincar para volar · ▲ subir · ○ bajar':'SUPERVIVENCIA · WASD · Mouse para mirar · clic para minar · clic derecho para colocar';
+ updateInventoryHud();updateHud();saveWorld();
+ if(announce)showToast(creative?'Modo creativo activado. Inventario completo e inmortalidad.':'Modo supervivencia activado. Tus objetos anteriores fueron restaurados.');
+ return true;
+}
+function directorReply(message){
+ const text=String(message||'').trim(),lower=text.toLocaleLowerCase('es');
+ if(!text)return 'Aquí estoy. Escribe /ayuda para ver mis comandos.';
+ if(/^\/(creative|creativo|c)$/i.test(text)||/^\/modo\s+(creative|creativo)$/i.test(text)){setWorldMode('creative');return 'Modo creativo activado. Eres inmortal, no tienes hambre y puedes volar.';}
+ if(/^\/(survival|supervivencia|s)$/i.test(text)||/^\/modo\s+(survival|supervivencia)$/i.test(text)){setWorldMode('survival');return 'Modo supervivencia activado. Vuelven el hambre, la sed y el daño.';}
+ if(/^\/ayuda$/i.test(text))return 'Comandos: /creativo, /supervivencia, /modo creativo, /modo supervivencia y /estado.';
+ if(/^\/estado$/i.test(text))return 'Mundo: '+currentWorldMeta.name+'. Modo: '+(currentWorldMeta.mode==='creative'?'creativo':'supervivencia')+'. Hora: '+(isNight()?'noche':'día')+'. Clima: '+(aiWorldDirective.weather||'despejado')+'.';
+ if(/^(hola|holi|buenas|hey|qué tal|que tal|buenos días|buenas tardes|buenas noches)/i.test(lower)||lower.includes('salud'))return '¡Hola! Soy Tekaym, el Director IA de este mundo. Vigilo el clima, el ciclo de día y noche y los eventos. ¿Qué construiremos hoy?';
+ if(lower.includes('quién eres')||lower.includes('quien eres'))return 'Soy Tekaym, el Director IA. Administro el ritmo del mundo, el clima, la noche y la presión de los zombis.';
+ if(lower.includes('clima')||lower.includes('tiempo'))return 'El clima actual es '+(aiWorldDirective.weather||'despejado')+'. Intensidad: '+Math.round((aiWorldDirective.weatherIntensity||0)*100)+'%.';
+ if(lower.includes('hora')||lower.includes('noche')||lower.includes('día')||lower.includes('dia'))return 'Ahora es de '+(isNight()?'noche':'día')+'. Mi ciclo de mundo está en fase '+(aiWorldDirective.phase||'día')+'.';
+ if(lower.includes('zombi')||lower.includes('zombie'))return 'Tengo '+zombies.filter(z=>z.visible&&z.userData.hp>0).length+' zombis activos cerca. En supervivencia aumento la presión durante la noche.';
+ return 'Te escucho. Puedo hablarte del mundo, clima, ciclo y zombis. Escribe /ayuda para ver los comandos disponibles.';
+}
+function addDirectorMessage(who,message){
+ const log=$('directorChatLog');if(!log)return;
+ const line=document.createElement('div');line.className='directorChatMessage '+(who==='you'?'you':'director');
+ const name=document.createElement('b');name.textContent=who==='you'?'TÚ':'TEKAYM';
+ const body=document.createElement('span');body.textContent=message;
+ line.append(name,body);log.appendChild(line);log.scrollTop=log.scrollHeight;
+}
+function sendDirectorChat(){
+ const input=$('directorChatInput');if(!input)return;
+ const message=input.value.trim();if(!message)return;
+ addDirectorMessage('you',message);input.value='';
+ addDirectorMessage('director',directorReply(message));
+}
+
 function saveWorld(){
  try{
   const meta={...currentWorldMeta,id:activeRoomCode||currentWorldMeta.id,seed:worldSeed,updatedAt:Date.now()};
@@ -431,6 +486,10 @@ addEventListener('keydown',e=>{if(document.activeElement?.tagName==='INPUT')retu
 addEventListener('keyup',e=>{if(e.code==='Space')keys.jump=false;setKey(e,false)});
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Space')jumpPlayer();if(e.code==='KeyE'){if(inventoryModal?.classList.contains('hidden')){if(!interactWithBlock())openInventory()}else closeInventory()}if(e.code==='Escape'){if(!inventoryModal?.classList.contains('hidden'))closeInventory();else if(gameStarted)showGameMenu()}if(e.code==='KeyQ')placeSelectedBlock();if(e.code==='KeyR')selectHotbar((selectedHotbar+1)%8);if(e.code==='KeyF')eatFood();if(e.code.startsWith('Digit')&&Number(e.code.slice(-1))>=1&&Number(e.code.slice(-1))<=8)selectHotbar(Number(e.code.slice(-1))-1);});
 $('eatFood')?.addEventListener('click',eatFood);$('openInventory')?.addEventListener('click',openInventory);$('closeInventory')?.addEventListener('click',closeInventory);
+$('openDirectorChat')?.addEventListener('click',()=>{$('directorChat')?.classList.toggle('hidden');if(!$('directorChat')?.classList.contains('hidden'))$('directorChatInput')?.focus()});
+$('closeDirectorChat')?.addEventListener('click',()=>$('directorChat')?.classList.add('hidden'));
+$('directorChatForm')?.addEventListener('submit',e=>{e.preventDefault();sendDirectorChat()});
+
 $('newLocalWorldButton')?.addEventListener('click',()=>{$('worldCreateModal')?.classList.remove('hidden');$('worldNameInput').value='Mi mundo';$('worldSeedInput').value='';});
 $('cancelWorldCreate')?.addEventListener('click',()=>$('worldCreateModal')?.classList.add('hidden'));
 $('randomSeedButton')?.addEventListener('click',()=>$('worldSeedInput').value=String(Math.floor(Math.random()*2147483000)+1));
@@ -673,7 +732,7 @@ function updateDayCycle(dt){worldClock=(worldClock+dt*(aiWorldDirective.timeScal
 // Test-only telemetry is available solely on a local development server with ?e2e=1.
 if((location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSearchParams(location.search).has('e2e')){
  Object.defineProperty(window,'__TEKAYM_E2E__',{configurable:false,writable:false,value:Object.freeze({
-  spawnClearance:()=>{const p=controls.object.position;let obstructions=0;for(let x=-18;x<=18;x++)for(let z=-18;z<=18;z++){if(Math.hypot(x,z)>18)continue;const wx=Math.floor(p.x)+x,wz=Math.floor(p.z)+z,ground=Math.floor(voxelWorld.getHeightAt(wx,wz)-2.65);for(let y=ground+1;y<=ground+8;y++){const id=voxelWorld.getBlock(wx,y,wz);if(id===5||id===6)obstructions++;}}return obstructions;},snapshot:()=>({animals:animals.filter(a=>a.visible&&!a.userData.networked).map(a=>({id:a.userData.id,type:a.userData.type,behavior:a.userData.behavior,x:a.position.x,z:a.position.z})),gameStarted,position:{x:controls.object.position.x,y:controls.object.position.y,z:controls.object.position.z},hp:player.hp,stamina:player.stamina,hunger:player.hunger,thirst:player.thirst,grounded:player.grounded,jumpVelocity:player.jumpVelocity,worldClock,night:isNight(),visibleZombies:zombies.filter(z=>z.visible&&z.userData.hp>0).length,zombieHealth:zombies.filter(z=>z.visible&&z.userData.hp>0).map(z=>z.userData.hp),attackDebug:lastAttackDebug,playerDead:player.dead,cooldown:player.cooldown,yaw:controls.object.rotation.y,savedWorlds:getSavedWorlds().length,worldName:currentWorldMeta.name,gameMode:currentWorldMeta.mode,creativeFlying,inventoryUnlocked:Object.keys(inventory).filter(k=>(inventory[k]||0)>0).length,hotbarSlots:[...hotbarSlots],animalSkins:animals.filter(a=>a.visible).map(a=>({type:a.userData.type,textured:a.children.some(part=>part.material?.map instanceof THREE.Texture)})),worldDirective:{...aiWorldDirective},renderStats:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries},directorRecentKills:aiRecentKills,directorTotalKills:aiTotalKills,directorPressure:aiDirectorMemory.pressure,rainVisible:rainLines.visible,stormFlashIntensity:stormFlashLight.intensity,ambientLight:hemi.intensity,directionalLight:light.intensity,fogNear:scene.fog.near,fogFar:scene.fog.far}),
+  spawnClearance:()=>{const p=controls.object.position;let obstructions=0;for(let x=-18;x<=18;x++)for(let z=-18;z<=18;z++){if(Math.hypot(x,z)>18)continue;const wx=Math.floor(p.x)+x,wz=Math.floor(p.z)+z,ground=Math.floor(voxelWorld.getHeightAt(wx,wz)-2.65);for(let y=ground+1;y<=ground+8;y++){const id=voxelWorld.getBlock(wx,y,wz);if(id===5||id===6)obstructions++;}}return obstructions;},snapshot:()=>({animals:animals.filter(a=>a.visible&&!a.userData.networked).map(a=>({id:a.userData.id,type:a.userData.type,behavior:a.userData.behavior,x:a.position.x,z:a.position.z})),gameStarted,position:{x:controls.object.position.x,y:controls.object.position.y,z:controls.object.position.z},hp:player.hp,stamina:player.stamina,hunger:player.hunger,thirst:player.thirst,grounded:player.grounded,jumpVelocity:player.jumpVelocity,worldClock,night:isNight(),visibleZombies:zombies.filter(z=>z.visible&&z.userData.hp>0).length,zombieHealth:zombies.filter(z=>z.visible&&z.userData.hp>0).map(z=>z.userData.hp),attackDebug:lastAttackDebug,playerDead:player.dead,cooldown:player.cooldown,yaw:controls.object.rotation.y,savedWorlds:getSavedWorlds().length,worldName:currentWorldMeta.name,gameMode:currentWorldMeta.mode,creativeFlying,directorChatOpen:!$('directorChat')?.classList.contains('hidden'),inventoryUnlocked:Object.keys(inventory).filter(k=>(inventory[k]||0)>0).length,hotbarSlots:[...hotbarSlots],animalSkins:animals.filter(a=>a.visible).map(a=>({type:a.userData.type,textured:a.children.some(part=>part.material?.map instanceof THREE.Texture)})),worldDirective:{...aiWorldDirective},renderStats:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries},directorRecentKills:aiRecentKills,directorTotalKills:aiTotalKills,directorPressure:aiDirectorMemory.pressure,rainVisible:rainLines.visible,stormFlashIntensity:stormFlashLight.intensity,ambientLight:hemi.intensity,directionalLight:light.intensity,fogNear:scene.fog.near,fogFar:scene.fog.far}),
   setClock:value=>{const n=Number(value);if(!Number.isFinite(n)||n<0||n>=1200)throw new RangeError('Invalid test clock');worldClock=n;nightActive=false;aiDirectorLastCheck=0;updateAIDirector(performance.now());updateDayCycle(0);return {...aiWorldDirective};},
   groundPlayer:()=>{const p=controls.object.position;p.y=voxelWorld.getHeightAt(p.x,p.z);player.grounded=true;player.jumpVelocity=0;autoJump=null;fallPeakY=null;},
   jump:()=>{player.jumpVelocity=6.6;player.grounded=false;fallPeakY=controls.object.position.y;return player.jumpVelocity;},
