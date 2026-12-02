@@ -6,7 +6,7 @@ const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use
 const errors=[];
 let chromiumChecks=0;
 const check=(condition,message)=>{chromiumChecks++;assert.ok(condition,message);};
-async function start(context,label){
+async function start(context,label,mode='survival'){
  const page=await context.newPage();
  page.on('pageerror',e=>errors.push(label+': '+e.message));
  await page.goto(baseURL+'/?e2e=1',{waitUntil:'domcontentloaded'});
@@ -15,7 +15,7 @@ async function start(context,label){
  await page.locator('#worldCreateModal:not(.hidden)').waitFor();
  await page.locator('#worldNameInput').fill('Escenario E2E');
  await page.locator('#worldSeedInput').fill('24680');
- await page.locator('#worldModeInput').selectOption('survival');
+ await page.locator('#worldModeInput').selectOption(mode);
  await page.locator('#worldDifficultyInput').selectOption('normal');
  await page.locator('#confirmWorldCreate').click();
  await page.locator('#hud').waitFor({state:'visible'});
@@ -167,6 +167,60 @@ try{
  check(await phone.locator('#inventoryModal').isHidden(),'touch inventory close must return to gameplay');
  await phone.screenshot({path:'artifacts/browser/touch-survival-e2e.png'});
  await mobile.close();
+
+ const creativeContext=await browser.newContext({viewport:{width:844,height:390},screen:{width:844,height:390},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+ const creative=await start(creativeContext,'creative-touch','creative');
+ const creativeStart=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(creativeStart.gameMode==='creative','creative world must start in creative mode');
+ check(creativeStart.inventoryUnlocked>=35,'creative mode must unlock every block, tool, food and material; unlocked='+creativeStart.inventoryUnlocked);
+ check(creativeStart.visibleZombies===0,'creative mode must not spawn hostile zombies');
+ await creative.evaluate(()=>{window.__TEKAYM_E2E__.setNeedsForTest(20,15);window.__TEKAYM_E2E__.simulateNeedsForTest(30);});
+ const creativeSurvival=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(creativeSurvival.hunger===100&&creativeSurvival.thirst===100&&creativeSurvival.hp===100&&!creativeSurvival.playerDead,'creative mode must restore hunger, thirst and health and keep the player immortal');
+ await creative.locator('#openInventory').tap();
+ await creative.locator('#inventoryModal:not(.hidden)').waitFor();
+ const creativeItems=await creative.locator('#inventoryGrid .inventoryItem').count();
+ check(creativeItems>=40,'creative inventory must display all unlocked items, including the full item catalogue; slots='+creativeItems);
+ const chosenCreativeItem=creative.locator('#inventoryGrid .inventoryItem').nth(8);
+ const chosenCreativeLabel=(await chosenCreativeItem.innerText()).split('×')[0].trim();
+ await chosenCreativeItem.tap();
+ const assignedCreative=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(assignedCreative.hotbarSlots[0]!==1&&assignedCreative.hotbarSlots[0]!==null,'tapping a creative item must assign it to the personal hotbar; item='+chosenCreativeLabel);
+ await creative.locator('#closeInventory').tap();
+ await creative.locator('#inventoryModal').waitFor({state:'hidden'});
+ const jumpButton=creative.locator('#touchJump');
+ await jumpButton.dispatchEvent('pointerdown',{pointerId:121,pointerType:'touch',isPrimary:true});
+ await jumpButton.dispatchEvent('pointerup',{pointerId:121,pointerType:'touch',isPrimary:true});
+ await jumpButton.dispatchEvent('pointerdown',{pointerId:122,pointerType:'touch',isPrimary:true});
+ await creative.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().creativeFlying===true);
+ await jumpButton.dispatchEvent('pointerup',{pointerId:122,pointerType:'touch',isPrimary:true});
+ const flightStart=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ await jumpButton.dispatchEvent('pointerdown',{pointerId:123,pointerType:'touch',isPrimary:true});
+ await creative.waitForTimeout(420);
+ await jumpButton.dispatchEvent('pointerup',{pointerId:123,pointerType:'touch',isPrimary:true});
+ const flightUp=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(flightUp.position.y>flightStart.position.y+.5,'holding jump after double-tap must make the creative player fly upward');
+ await creative.locator('#touchCrouch').tap();
+ await creative.waitForTimeout(320);
+ await creative.locator('#touchCrouch').tap();
+ const flightDown=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(flightDown.position.y<flightUp.position.y,'crouch control must lower the player while flying');
+ const animalTypes=['cow','pig','chicken'];
+ for(let i=0;i<animalTypes.length;i++)await creative.evaluate(({type,i})=>{const p=window.__TEKAYM_E2E__.snapshot().position;window.__TEKAYM_E2E__.spawnAnimalForTest(p.x+(i-1)*2,p.z-12-i*2,type);},{type:animalTypes[i],i});
+ const skins=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot().animalSkins);
+ check(animalTypes.every(type=>skins.some(s=>s.type===type&&s.textured)),'cow, pig and chicken skins must each render their pixel-art texture; skins='+JSON.stringify(skins));
+ const blockChecks=[];
+ for(const id of [5,2,3]){
+  const block=await creative.evaluate(id=>window.__TEKAYM_E2E__.findBlockForTest(id),id);
+  check(Boolean(block),'creative world must contain harvestable '+({5:'tree wood',2:'dirt',3:'stone'}[id])+' blocks');
+  if(block){const removed=await creative.evaluate(b=>window.__TEKAYM_E2E__.breakBlockForTest(b.x,b.y,b.z),block);check(removed===id,'creative mining must remove '+({5:'tree wood',2:'dirt',3:'stone'}[id])+' blocks');blockChecks.push(id);}
+ }
+ await creative.screenshot({path:'artifacts/browser/creative-flight-animals.png'});
+ await creative.locator('#openInventory').tap();
+ await creative.locator('#inventoryModal:not(.hidden)').waitFor();
+ await creative.screenshot({path:'artifacts/browser/creative-all-items.png'});
+ await creative.locator('#closeInventory').tap();
+ await creativeContext.close();
  assert.deepEqual(errors,[],'browser runtime errors: '+errors.join(' | '));
  chromiumChecks++;
  console.log('Chromium gameplay E2E passed: '+chromiumChecks+' player checks across desktop and touch gameplay.');
