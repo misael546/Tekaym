@@ -251,8 +251,13 @@ function updateAnimals(now,dt){
   for(const z of zombies){if(!z.visible||z.userData.hp<=0)continue;const d=Math.hypot(a.position.x-z.position.x,a.position.z-z.position.z);if(d<threatDistance){threatDistance=d;threatX=z.position.x;threatZ=z.position.z}}
   if(threatDistance<9){a.userData.behavior='fleeing';a.userData.dir=Math.atan2(a.position.x-threatX,a.position.z-threatZ);a.userData.nextTurn=.25}
   else if(storm){a.userData.behavior='sheltering';a.userData.nextTurn=Math.max(a.userData.nextTurn,.8)}
-  else {a.userData.behavior='roaming';a.userData.nextTurn-=dt;if(a.userData.nextTurn<=0){a.userData.dir=Math.random()*Math.PI*2;a.userData.nextTurn=2+Math.random()*4}}
-  const behaviorScale=a.userData.behavior==='fleeing'?2.1:a.userData.behavior==='sheltering'?.12:1;
+  else if(aiWorldDirective.phase==='night'){a.userData.behavior='resting';a.userData.nextTurn=Math.max(a.userData.nextTurn,.8)}
+  else {
+   const herdMate=animals.find(other=>other!==a&&other.visible&&!other.userData.networked&&other.userData.type===a.userData.type&&Math.hypot(other.position.x-a.position.x,other.position.z-a.position.z)>2.8&&Math.hypot(other.position.x-a.position.x,other.position.z-a.position.z)<12);
+   if(herdMate){a.userData.behavior='herding';a.userData.dir=Math.atan2(herdMate.position.x-a.position.x,herdMate.position.z-a.position.z);a.userData.nextTurn=.5}
+   else {a.userData.behavior='roaming';a.userData.nextTurn-=dt;if(a.userData.nextTurn<=0){a.userData.dir=Math.random()*Math.PI*2;a.userData.nextTurn=2+Math.random()*4}}
+  }
+  const behaviorScale=a.userData.behavior==='fleeing'?2.1:a.userData.behavior==='sheltering'?.12:a.userData.behavior==='resting'?.08:a.userData.behavior==='herding'?.72:1;
   const speed=(a.userData.type==='chicken'?.58:.34)*Math.max(.12,activity)*behaviorScale,nx=a.position.x+Math.sin(a.userData.dir)*speed*dt,nz=a.position.z+Math.cos(a.userData.dir)*speed*dt;
   if(Math.hypot(nx-px,nz-pz)<36){a.position.x=nx;a.position.z=nz;a.position.y=voxelWorld.getHeightAt(nx,nz)-1.65;a.rotation.y=a.userData.dir}
   if(Math.hypot(a.position.x-px,a.position.z-pz)>58)a.visible=false;
