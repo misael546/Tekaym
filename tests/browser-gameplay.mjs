@@ -59,6 +59,7 @@ try{
  const nightWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(nightWorld.night,'world must enter night at the configured night boundary');
  check(nightWorld.worldDirective.phase==='night'&&nightWorld.worldDirective.timeScale>1,'AI Director must govern the night phase and cycle rate');
+ check(nightWorld.ambientLight>=.9&&nightWorld.directionalLight>=.3,'moonlight must keep terrain and nearby objects visible at night');
  check(['clear','cloudy','fog','rain','storm'].includes(nightWorld.worldDirective.weather)&&nightWorld.worldDirective.weatherIntensity>=0&&nightWorld.worldDirective.weatherIntensity<=1,'AI Director must provide a valid persistent weather directive');
  await page.evaluate(()=>{window.__TEKAYM_E2E__.setClock(200);window.__TEKAYM_E2E__.refreshDirector();});
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===false);
