@@ -487,7 +487,7 @@ addEventListener('keyup',e=>{if(e.code==='Space')keys.jump=false;setKey(e,false)
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Space')jumpPlayer();if(e.code==='KeyE'){if(inventoryModal?.classList.contains('hidden')){if(!interactWithBlock())openInventory()}else closeInventory()}if(e.code==='Escape'){if(!inventoryModal?.classList.contains('hidden'))closeInventory();else if(gameStarted)showGameMenu()}if(e.code==='KeyQ')placeSelectedBlock();if(e.code==='KeyR')selectHotbar((selectedHotbar+1)%8);if(e.code==='KeyF')eatFood();if(e.code.startsWith('Digit')&&Number(e.code.slice(-1))>=1&&Number(e.code.slice(-1))<=8)selectHotbar(Number(e.code.slice(-1))-1);});
 $('eatFood')?.addEventListener('click',eatFood);$('openInventory')?.addEventListener('click',openInventory);$('closeInventory')?.addEventListener('click',closeInventory);
 $('openDirectorChat')?.addEventListener('click',()=>{$('directorChat')?.classList.toggle('hidden');if(!$('directorChat')?.classList.contains('hidden'))$('directorChatInput')?.focus()});
-$('closeDirectorChat')?.addEventListener('click',()=>$('directorChat')?.classList.add('hidden'));
+$('closeDirectorChat')?.addEventListener('click',()=>{$('directorChat')?.classList.add('hidden');$('directorChatInput')?.blur()});
 $('directorChatForm')?.addEventListener('submit',e=>{e.preventDefault();sendDirectorChat()});
 
 $('newLocalWorldButton')?.addEventListener('click',()=>{$('worldCreateModal')?.classList.remove('hidden');$('worldNameInput').value='Mi mundo';$('worldSeedInput').value='';});
