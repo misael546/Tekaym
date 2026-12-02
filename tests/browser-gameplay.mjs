@@ -26,6 +26,7 @@ try{
  const desktop=await browser.newContext({viewport:{width:1365,height:768}});
  const page=await start(desktop,'desktop');
  const initial=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(initial.renderStats.triangles>0&&initial.renderStats.geometries>0,'voxel world must render visible geometry in Chromium');
  const spawnObstructions=await page.evaluate(()=>window.__TEKAYM_E2E__.spawnClearance());
  check(spawnObstructions===0,'new-world spawn must have a clear 18-block sightline without tree trunks or leaves; obstructions='+spawnObstructions);
  await page.keyboard.down('KeyW');await page.waitForTimeout(550);await page.keyboard.up('KeyW');
@@ -54,7 +55,9 @@ try{
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().directorTotalKills===1,{timeout:3000});
  const directorCombat=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(directorCombat.directorTotalKills===1,'defeating a zombie must be recorded by the AI Director');
- await page.evaluate(()=>{window.__TEKAYM_E2E__.setClock(660);window.__TEKAYM_E2E__.refreshDirector();});
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setClock(660);});
+ const syncedNight=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(syncedNight.worldDirective.phase==='night','setting the test clock to night must synchronise the AI Director phase');
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
  const nightWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(nightWorld.night,'world must enter night at the configured night boundary');
@@ -75,6 +78,12 @@ try{
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().fogNear===7&&window.__TEKAYM_E2E__.snapshot().fogFar===58);
  const fogWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(fogWorld.worldDirective.weather==='fog'&&fogWorld.fogNear===7&&fogWorld.fogFar===58,'AI fog weather must reduce visibility in the 3D world');
+ check(fogWorld.renderStats.triangles>0,'fog rendering must retain visible voxel geometry');
+ await page.screenshot({path:'artifacts/browser/fog-world.png'});
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('storm',1));
+ await page.screenshot({path:'artifacts/browser/storm-world.png'});
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
+ await page.screenshot({path:'artifacts/browser/clear-world.png'});
  await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
  check(!(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().rainVisible)),'clear weather must hide rain particles');
  await page.evaluate(()=>{window.__TEKAYM_E2E__.setWeatherForTest('clear',0);window.__TEKAYM_E2E__.setNeedsForTest(100,100);});
