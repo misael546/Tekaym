@@ -26,6 +26,8 @@ try{
  const desktop=await browser.newContext({viewport:{width:1365,height:768}});
  const page=await start(desktop,'desktop');
  const initial=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ const spawnObstructions=await page.evaluate(()=>window.__TEKAYM_E2E__.spawnClearance());
+ check(spawnObstructions===0,'new-world spawn must have a clear 18-block sightline without tree trunks or leaves; obstructions='+spawnObstructions);
  await page.keyboard.down('KeyW');await page.waitForTimeout(550);await page.keyboard.up('KeyW');
  const moved=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(Math.hypot(moved.position.x-initial.position.x,moved.position.z-initial.position.z)>.35,'WASD movement must change player position');
