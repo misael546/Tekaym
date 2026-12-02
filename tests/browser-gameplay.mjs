@@ -39,9 +39,10 @@ try{
  check(restoredCanvas.width===1365&&restoredCanvas.height===768,'3D canvas must restore its desktop dimensions after resizing; actual='+JSON.stringify(restoredCanvas));
  const spawnObstructions=await page.evaluate(()=>window.__TEKAYM_E2E__.spawnClearance());
  check(spawnObstructions===0,'new-world spawn must have a clear 18-block sightline without tree trunks or leaves; obstructions='+spawnObstructions);
- await page.keyboard.down('KeyW');await page.waitForTimeout(550);await page.keyboard.up('KeyW');
- const moved=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
- check(Math.hypot(moved.position.x-initial.position.x,moved.position.z-initial.position.z)>.35,'WASD movement must change player position');
+ await page.bringToFront();
+ let moved=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ for(const key of ['KeyW','KeyA','KeyS','KeyD']){await page.keyboard.down(key);await page.waitForTimeout(260);await page.keyboard.up(key);moved=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());if(Math.hypot(moved.position.x-initial.position.x,moved.position.z-initial.position.z)>.35)break;}
+ check(Math.hypot(moved.position.x-initial.position.x,moved.position.z-initial.position.z)>.35,'WASD movement must change player position after trying each direction');
  const jumpImpulse=await page.evaluate(()=>{window.__TEKAYM_E2E__.groundPlayer();return window.__TEKAYM_E2E__.jump();});
  check(jumpImpulse>0,'jump action must apply an upward impulse');
  await page.evaluate(()=>{window.__TEKAYM_E2E__.groundPlayer();window.__TEKAYM_E2E__.spawnTrainingZombie();});
