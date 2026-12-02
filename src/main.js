@@ -4,7 +4,7 @@ import {PointerLockControls} from 'three/addons/controls/PointerLockControls.js'
 import {GAME_VERSION,SERVER_URL,HTTP_SERVER_URL} from './config.js';
 import {createDirectHost,createDirectGuest} from './direct-p2p.js';
 import {createVoxelWorld} from './voxel-world.js';
-import {createAIDirector,evaluateDirector} from './ai-director.mjs';
+import {createAIDirector,evaluateDirector,getSurvivalRates} from './ai-director.mjs';
 
 const $=id=>document.getElementById(id);
 let toastTimer=0,toastElement=null;function showToast(message){if(!toastElement){toastElement=document.createElement('div');toastElement.setAttribute('role','status');toastElement.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);max-width:88vw;padding:9px 13px;border:1px solid #5b6a78;border-radius:9px;background:#111a24ed;color:#f2f5f8;font:700 12px Arial,sans-serif;text-align:center;opacity:0;transition:opacity .15s;pointer-events:none;z-index:80';document.body.appendChild(toastElement)}toastElement.textContent=message;toastElement.style.opacity='1';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{if(toastElement)toastElement.style.opacity='0'},1900)}
@@ -274,7 +274,7 @@ function moveLocal(dt){
 }
 function updateNeeds(dt){
  if(currentWorldMeta.mode==='creative')return;
- player.hunger=Math.max(0,player.hunger-.18*dt);player.thirst=Math.max(0,player.thirst-.26*dt);
+ const rates=getSurvivalRates(aiWorldDirective.weather,aiWorldDirective.phase);player.hunger=Math.max(0,player.hunger-rates.hunger*dt);player.thirst=Math.max(0,player.thirst-rates.thirst*dt);
  if(player.hunger===0||player.thirst===0)player.hp=Math.max(0,player.hp-.8*dt);
  if(player.hp<=0&&!player.dead){player.dead=true;setBoot('Has muerto. Recargando…');boot.classList.remove('hidden');setTimeout(()=>location.reload(),1200)}
 }
