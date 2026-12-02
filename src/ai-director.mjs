@@ -77,7 +77,7 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
   const spawnBudget = Math.max(0, cap - nearby);
   const canSpawn = mode !== 'creative' && mode !== 'spectator' && difficulty !== 'peaceful' && isNight && !protectedZone && spawnBudget > 0;
   const pressureScale = clamp(0.45 + pressure / 100, 0.45, 1.35);
-  const desired = canSpawn ? Math.min(spawnBudget, Math.floor(baseRate * populationScale * pressureScale * (0.65 + seededUnit(seed, tick, 1) * 1.2))) : 0;
+  let desired = canSpawn ? Math.min(spawnBudget, Math.floor(baseRate * populationScale * pressureScale * (0.65 + seededUnit(seed, tick, 1) * 1.2))) : 0;
   const spawns = desired > 0 ? [{
     count: desired,
     radiusMin: 22,
@@ -112,6 +112,13 @@ export function evaluateDirector(snapshot = {}, memory = createAIDirector()) {
       event = 'ambush'; eventIntensity = 0.35 + roll * 0.25;
     } else if (roll < 0.08) {
       event = 'quiet'; eventIntensity = 0;
+    }
+  }
+  if (event === 'horde' && canSpawn) {
+    const extra = Math.min(Math.max(0, spawnBudget - desired), Math.max(2, Math.ceil(eventIntensity * 4)));
+    if (extra > 0) {
+      spawns.push({ count: extra, radiusMin: 26, radiusMax: 38, avoidProtected: true, archetype: 'runner' });
+      desired += extra;
     }
   }
   const nextMemory = {
