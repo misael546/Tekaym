@@ -27,6 +27,14 @@ try{
  const page=await start(desktop,'desktop');
  const initial=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(initial.renderStats.triangles>0&&initial.renderStats.geometries>0,'voxel world must render visible geometry in Chromium');
+ await page.setViewportSize({width:1024,height:640});
+ await page.waitForTimeout(120);
+ const resizedCanvas=await page.evaluate(()=>({width:document.querySelector('canvas')?.clientWidth,height:document.querySelector('canvas')?.clientHeight}));
+ check(resizedCanvas.width===1024&&resizedCanvas.height===640,'3D canvas must resize with the browser viewport; actual='+JSON.stringify(resizedCanvas));
+ await page.setViewportSize({width:1365,height:768});
+ await page.waitForTimeout(120);
+ const restoredCanvas=await page.evaluate(()=>({width:document.querySelector('canvas')?.clientWidth,height:document.querySelector('canvas')?.clientHeight}));
+ check(restoredCanvas.width===1365&&restoredCanvas.height===768,'3D canvas must restore its desktop dimensions after resizing; actual='+JSON.stringify(restoredCanvas));
  const spawnObstructions=await page.evaluate(()=>window.__TEKAYM_E2E__.spawnClearance());
  check(spawnObstructions===0,'new-world spawn must have a clear 18-block sightline without tree trunks or leaves; obstructions='+spawnObstructions);
  await page.keyboard.down('KeyW');await page.waitForTimeout(550);await page.keyboard.up('KeyW');
