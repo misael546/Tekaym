@@ -107,7 +107,7 @@ export function createVoxelWorld(scene, seedValue=7919) {
     // Generate deterministic tree canopies across chunk borders.
     for (let tx = startX - 2; tx < startX + CHUNK_SIZE + 2; tx++) {
       for (let tz = startZ - 2; tz < startZ + CHUNK_SIZE + 2; tz++) {
-        if (tx % 5 !== 0 || tz % 5 !== 0 || hash(tx, tz, seed) < 0.66 || Math.hypot(tx, tz) < 9) continue;
+        if (tx % 5 !== 0 || tz % 5 !== 0 || hash(tx, tz, seed) < 0.66 || Math.hypot(tx, tz) < 16) continue;
         const ground = surfaceY(tx, tz), trunk = 3 + Math.floor(hash(tz, tx, seed + 1) * 3);
         for (let y = 1; y <= trunk; y++) putRaw(tx, ground + y, tz, BLOCK.WOOD);
         for (let dy = -1; dy <= 2; dy++) {
@@ -202,14 +202,14 @@ export function createVoxelWorld(scene, seedValue=7919) {
               corners[0][1]*(1-u)*(1-v)+corners[1][1]*u*(1-v)+corners[2][1]*u*v+corners[3][1]*(1-u)*v,
               corners[0][2]*(1-u)*(1-v)+corners[1][2]*u*(1-v)+corners[2][2]*u*v+corners[3][2]*(1-u)*v
             ];
-            // Sixteen tiny color tiles per face create a sharper original pixel-art texture without external copyrighted assets.
-            for (let py = 0; py < 4; py++) for (let px = 0; px < 4; px++) {
-              const u0=px/4,u1=(px+1)/4,v0=py/4,v1=(py+1)/4;
+            // Four larger color tiles per face preserve the pixel-art look while cutting terrain mesh vertices by 75%.
+            for (let py = 0; py < 2; py++) for (let px = 0; px < 2; px++) {
+              const u0=px/2,u1=(px+1)/2,v0=py/2,v1=(py+1)/2;
               const noise=0.84+hash(x*13+px*29+face*17,y*11+py*31+id*7,z*17+seed)*0.24;
               let tileVariation=noise;
-              if(id===BLOCK.WOOD||id===BLOCK.PLANKS||id===BLOCK.CRAFTING_TABLE)tileVariation*=((py%2===0)?0.88:1.08)*((px===0||px===3)?0.92:1);
+              if(id===BLOCK.WOOD||id===BLOCK.PLANKS||id===BLOCK.CRAFTING_TABLE)tileVariation*=((py===0)?0.88:1.08)*((px===0||px===1)?0.92:1);
               else if(id===BLOCK.STONE||id===BLOCK.FURNACE||id===BLOCK.COAL_ORE)tileVariation*=((px+py*3)%5===0)?0.68:1;
-              else if(id===BLOCK.GRASS)tileVariation*=py===0?1.14:py===3?0.82:1;
+              else if(id===BLOCK.GRASS)tileVariation*=py===0?1.14:py===1?0.82:1;
               else if(id===BLOCK.DIRT)tileVariation*=((px*7+py*3)%6===0)?0.74:1;
               else if(id===BLOCK.LEAVES)tileVariation*=((px+py)%3===0)?1.16:0.91;
               else if(id===BLOCK.SAND)tileVariation*=((px+py*2)%5===0)?0.9:1.03;
@@ -241,7 +241,7 @@ export function createVoxelWorld(scene, seedValue=7919) {
               } else if (id === BLOCK.SAND && fleck > 0.78) {
                 tileColor = new THREE.Color(0xd0bc88);
               } else if (id === BLOCK.PLANKS || id === BLOCK.CRAFTING_TABLE) {
-                tileVariation *= (px === 0 || px === 3) ? 0.82 : 1.04;
+                tileVariation *= (px === 0 || px === 1) ? 0.82 : 1.04;
                 if (fleck > 0.88) tileColor = new THREE.Color(0xb18a5b);
               }
               const c=tileColor.multiplyScalar(shade*tileVariation);
