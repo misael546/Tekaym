@@ -5,12 +5,12 @@ const RENDER_DISTANCE = typeof window !== 'undefined' && window.innerWidth <= 80
 const MAX_Y = 48;
 const BLOCK = Object.freeze({ AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, WOOD: 5, LEAVES: 6, COAL_ORE: 7, IRON_ORE: 8, GOLD_ORE: 9, DIAMOND_ORE: 10, PLANKS: 11, CRAFTING_TABLE: 12, FURNACE: 13, TORCH: 14 });
 const COLORS = {
-  [BLOCK.GRASS]: new THREE.Color(0x729653),
-  [BLOCK.DIRT]: new THREE.Color(0x79533b),
+  [BLOCK.GRASS]: new THREE.Color(0x8fc466),
+  [BLOCK.DIRT]: new THREE.Color(0x936849),
   [BLOCK.STONE]: new THREE.Color(0x77766f),
   [BLOCK.SAND]: new THREE.Color(0xbda978),
-  [BLOCK.WOOD]: new THREE.Color(0x64452b),
-  [BLOCK.LEAVES]: new THREE.Color(0x47783e),
+  [BLOCK.WOOD]: new THREE.Color(0x795638),
+  [BLOCK.LEAVES]: new THREE.Color(0x609b50),
   [BLOCK.COAL_ORE]: new THREE.Color(0x353633),
   [BLOCK.IRON_ORE]: new THREE.Color(0x8d7768),
   [BLOCK.GOLD_ORE]: new THREE.Color(0xbca45b),
