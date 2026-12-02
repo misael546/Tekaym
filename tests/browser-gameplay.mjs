@@ -20,6 +20,8 @@ async function start(context,label){
  await page.locator('#confirmWorldCreate').click();
  await page.locator('#hud').waitFor({state:'visible'});
  await page.waitForFunction(()=>Boolean(window.__TEKAYM_E2E__?.snapshot().gameStarted));
+ // The world seed input can retain focus after creation; the game intentionally ignores movement keys while typing.
+ await page.evaluate(()=>document.activeElement?.blur());
  return page;
 }
 try{
