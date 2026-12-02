@@ -71,6 +71,11 @@ try{
  check(rainyWorld.worldDirective.weather==='rain'&&rainyWorld.rainVisible,'rain directive must render visible rain particles');
  await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().rainVisible===false);
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('fog',.9));
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().fogNear===7&&window.__TEKAYM_E2E__.snapshot().fogFar===58);
+ const fogWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(fogWorld.worldDirective.weather==='fog'&&fogWorld.fogNear===7&&fogWorld.fogFar===58,'AI fog weather must reduce visibility in the 3D world');
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
  check(!(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().rainVisible)),'clear weather must hide rain particles');
  await page.evaluate(()=>window.__TEKAYM_E2E__.triggerStormFlashForTest());
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().stormFlashIntensity>0);
