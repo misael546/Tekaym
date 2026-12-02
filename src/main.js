@@ -44,6 +44,7 @@ const loader=new GLTFLoader(),assetRoot=new THREE.Group();scene.add(assetRoot);
 const zombies=[],animals=[],remotePlayers=new Map();
 let nightActive=false,lastAnimalSpawn=0,animalSequence=0;
 let aiDirectorMemory=createAIDirector({seed:worldSeed}),aiDirectorLastCheck=0,aiDirectorTick=0;
+let aiRecentKills=0;
 const worldClockText=$('worldClock');let lastClockSave=0;
 const keys={w:false,a:false,s:false,d:false};
 let streamedChunkX=Infinity,streamedChunkZ=Infinity;
@@ -209,11 +210,11 @@ function updateAIDirector(now){
  const maxZombies=currentWorldMeta.difficulty==='easy'?8:currentWorldMeta.difficulty==='hard'?24:18;
  const decision=evaluateDirector({
   timeOfDay:worldClock,mode:currentWorldMeta.mode,difficulty:currentWorldMeta.difficulty,
-  playerHp:player.hp,hunger:player.hunger,thirst:player.thirst,recentKills:0,recentDeaths:0,
+  playerHp:player.hp,hunger:player.hunger,thirst:player.thirst,recentKills:aiRecentKills,recentDeaths:0,
   nearbyZombies:nearby,maxZombies,torchProtected:isTorchProtected(Math.floor(controls.object.position.x),Math.floor(controls.object.position.z)),
   safeZone:false,playerCount:1,tick:aiDirectorTick,seed:worldSeed,now
  },aiDirectorMemory);
- aiDirectorMemory=decision.memory;aiWorldDirective=decision.world;
+ aiDirectorMemory=decision.memory;aiWorldDirective=decision.world;aiRecentKills=0;
  const requested=decision.spawns.reduce((sum,spawn)=>sum+spawn.count,0);
  let spawned=0;
  for(const z of zombies){
@@ -362,7 +363,7 @@ function attack(){
  const held=hotbarSlots[selectedHotbar];const damage=held==='ironSword'?60:held==='stoneSword'?45:held==='sword'?30:held==='ironAxe'?40:held==='stoneAxe'?35:held==='axe'?28:5;
  if(bestType==='animal'){if(connected&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'animal_attack',targetId:best.userData.id,weapon:inventory.ironSword?'ironSword':inventory.stoneSword?'stoneSword':inventory.sword?'sword':inventory.ironAxe?'ironAxe':inventory.stoneAxe?'stoneAxe':inventory.axe?'axe':'knife'}));return}best.userData.hp-=damage;if(best.userData.hp<=0){if(best.userData.type==='cow'){spawnDroppedItem('rawBeef',2,best.position.x,best.position.y,best.position.z,0x9a3f3c);if(Math.random()<.7)spawnDroppedItem('leather',1,best.position.x+.2,best.position.y,best.position.z+.2,0x7b5035)}else if(best.userData.type==='pig')spawnDroppedItem('rawPork',2,best.position.x,best.position.y,best.position.z,0xb96d69);else{spawnDroppedItem('rawChicken',1,best.position.x,best.position.y,best.position.z,0xe8c8a5);if(Math.random()<.75)spawnDroppedItem('feathers',1,best.position.x+.2,best.position.y,best.position.z+.2,0xe8e6d8)}best.visible=false;hint.textContent=best.userData.type==='cow'?'Vaca: deja carne de res y a veces cuero.':best.userData.type==='pig'?'Cerdo: deja carne de cerdo.':'Pollo: deja pollo y a veces plumas.';updateInventoryHud();saveWorld()}return}
  if(socket?.readyState===WebSocket.OPEN&&connected)socket.send(JSON.stringify({type:'knife_attack',targetId:best.userData.id,weapon:inventory.ironSword?'ironSword':inventory.stoneSword?'stoneSword':inventory.sword?'sword':inventory.ironAxe?'ironAxe':inventory.stoneAxe?'stoneAxe':inventory.axe?'axe':'knife'}));
- else if(!connected){const before=best.userData.hp;best.userData.hp-=damage;lastAttackDebug={reason:'hit',id:best.userData.id||'zombie',distance:bestD,damage,before,after:best.userData.hp,connected};if(best.userData.hp<=0){best.visible=false;setTimeout(()=>{if(isNight()){best.position.copy(randomZombiePosition());best.userData.hp=45;best.visible=true}},4000)}}
+ else if(!connected){const before=best.userData.hp;best.userData.hp-=damage;lastAttackDebug={reason:'hit',id:best.userData.id||'zombie',distance:bestD,damage,before,after:best.userData.hp,connected};if(best.userData.hp<=0){aiRecentKills=Math.min(30,aiRecentKills+1);best.visible=false;setTimeout(()=>{if(isNight()){best.position.copy(randomZombiePosition());best.userData.hp=45;best.visible=true}},4000)}}
 }
 function eatFood(){const type=inventory.cookedBeef?'cookedBeef':inventory.cookedPork?'cookedPork':inventory.cookedChicken?'cookedChicken':inventory.rawBeef?'rawBeef':inventory.rawPork?'rawPork':inventory.rawChicken?'rawChicken':null;if(!type){hint.textContent='No tienes carne. Caza animales para conseguir comida.';return}inventory[type]--;const cooked=type.startsWith('cooked');player.hunger=Math.min(100,player.hunger+(cooked?55:28));hint.textContent=cooked?'Comiste carne cocida: +55 de hambre.':'Comiste carne cruda: +28 de hambre. Cocínala para recuperar más.';playSfx('cook');updateInventoryHud();updateHud();saveWorld()}
 addEventListener('keydown',e=>{if(document.activeElement?.tagName==='INPUT')return;if(gameStarted&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();setKey(e,true)});
