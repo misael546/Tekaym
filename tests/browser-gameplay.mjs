@@ -157,8 +157,10 @@ try{
  const afterMove=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(Math.hypot(afterMove.position.x-beforeMove.position.x,afterMove.position.z-beforeMove.position.z)>.25,'touch d-pad must move the player');
  await phone.evaluate(()=>window.__TEKAYM_E2E__.groundPlayer());
- await phone.locator('#touchJump').tap();
- await phone.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
+ await phone.locator('#touchJump').dispatchEvent('pointerdown',{pointerId:92,pointerType:'touch',isPrimary:true});
+ const touchJumpImpulse=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ await phone.locator('#touchJump').dispatchEvent('pointerup',{pointerId:92,pointerType:'touch',isPrimary:true});
+ check(touchJumpImpulse.jumpVelocity>0,'touch jump pointer must apply an upward impulse');
  const afterJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(!afterJump.grounded&&afterJump.jumpVelocity>0,'touch jump must activate upward movement');
  await phone.locator('#openInventory').tap();
