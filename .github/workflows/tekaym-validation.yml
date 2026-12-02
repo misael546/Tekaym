@@ -160,7 +160,7 @@ jobs:
           if(!m.includes('function beginLocalWorld(isNew)')||!h.includes('id="newLocalWorldButton"'))throw new Error('World menu missing');
           if(!m.includes('for(const r of RECIPES)')||!m.includes('b.disabled=!hasMaterials||!stationReady')||!m.includes('needsTable&&!openedCraftingStation'))throw new Error('Visible, material-filtered and crafting-table-gated recipes missing');
           if(!m.includes('function renderHotbar()')||!h.includes('id="hotbar"'))throw new Error('Hotbar missing');
-           if(!m.includes('.slice(0,32)')||!h.includes('repeat(8,minmax(0,1fr))'))throw new Error('32-slot inventory grid missing');
+           if(!m.includes("const total=creative?8+catalogue.length:32")||!h.includes('repeat(8,minmax(0,1fr))'))throw new Error('32-slot survival inventory or expanded creative catalogue missing');
            if(!m.includes('function addToHotbar(key)')||!m.includes('function deleteSavedWorld(world)')||!m.includes("remove.textContent='BORRAR'")||!m.includes('>12){moved=true;stopMine()'))throw new Error('Auto-slot assignment, touch threshold, or world deletion fix missing');
            if(!m.includes('for(const r of RECIPES)')||!h.includes('grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)'))throw new Error('Always-visible side-by-side crafting recipes missing');
            if(!m.includes('inventory[String(k)]||0)<=0'))throw new Error('Empty hotbar stacks must clear');
