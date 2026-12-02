@@ -221,9 +221,12 @@ try{
   check(Boolean(block),'creative world must contain harvestable '+({5:'tree wood',2:'dirt',3:'stone'}[id])+' blocks');
   if(block){const removed=await creative.evaluate(b=>window.__TEKAYM_E2E__.breakBlockForTest(b.x,b.y,b.z),block);check(removed===id,'creative mining must remove '+({5:'tree wood',2:'dirt',3:'stone'}[id])+' blocks');blockChecks.push(id);}
  }
+ await creative.evaluate(()=>window.__TEKAYM_E2E__.setCameraFovForTest(48));
  await creative.screenshot({path:'artifacts/browser/creative-flight-animals.png'});
+ await creative.evaluate(()=>window.__TEKAYM_E2E__.setCameraFovForTest(75));
  await creative.locator('#openInventory').tap();
  await creative.locator('#inventoryModal:not(.hidden)').waitFor();
+ await creative.locator('.inventoryLayout.creativeInventoryLayout').waitFor();
  await creative.screenshot({path:'artifacts/browser/creative-all-items.png'});
  await creative.locator('#closeInventory').tap();
  await creativeContext.close();
