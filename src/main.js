@@ -139,10 +139,11 @@ function renderInventory(){
  const creative=currentWorldMeta.mode==='creative';
  const owned=Object.keys(inventory).filter(k=>creative||(inventory[k]||0)>0);
  const assigned=new Set(hotbarSlots.filter(k=>k!=null).map(String));
- const keys=[...hotbarSlots,...owned.filter(k=>!assigned.has(String(k)))];
- const total=creative?8+owned.length:32;
+ const catalogue=owned.filter(k=>!assigned.has(String(k)));
+ const keys=[...hotbarSlots,...catalogue];
+ const total=creative?8+catalogue.length:32;
  for(let i=0;i<total;i++){
-  const k=i<8?hotbarSlots[i]:creative?owned[i-8]:keys[i]||null;
+  const k=i<8?hotbarSlots[i]:creative?catalogue[i-8]:keys[i]||null;
   const b=document.createElement('button');
   b.className='inventoryItem inventorySlot'+(i<8?' quickSlot':'')+(i===selectedHotbar?' selectedInventorySlot':'');
   b.type='button';
