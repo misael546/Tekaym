@@ -93,6 +93,12 @@ try{
  check(stormFlash.worldDirective.weather==='storm'&&stormFlash.stormFlashIntensity>0,'AI storm weather must produce a visible lightning flash');
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().stormFlashIntensity===0,{timeout:2000});
  check((await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().stormFlashIntensity))===0,'lightning flash must fade instead of remaining stuck on');
+ await page.evaluate(()=>{const p=window.__TEKAYM_E2E__.snapshot().position;window.__TEKAYM_E2E__.spawnAnimalForTest(p.x+20,p.z);window.__TEKAYM_E2E__.setWeatherForTest('storm',1);});
+ const stormWildlife=await page.evaluate(()=>window.__TEKAYM_E2E__.updateAnimalsForTest(performance.now(),1));
+ check(stormWildlife.some(a=>a.behavior==='sheltering'),'wildlife must shelter during storms');
+ await page.evaluate(()=>{const p=window.__TEKAYM_E2E__.snapshot().position;window.__TEKAYM_E2E__.spawnAnimalForTest(p.x+4,p.z);window.__TEKAYM_E2E__.setWeatherForTest('clear',0);});
+ const fleeingWildlife=await page.evaluate(()=>window.__TEKAYM_E2E__.updateAnimalsForTest(performance.now(),1));
+ check(fleeingWildlife.some(a=>a.behavior==='fleeing'),'wildlife must flee when a player approaches');
  await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
  await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(660));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
