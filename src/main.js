@@ -137,6 +137,9 @@ function renderInventory(){
  if(!inventoryGrid||!recipeList)return;
  inventoryGrid.innerHTML='';
  const creative=currentWorldMeta.mode==='creative';
+ const title=$('inventoryTitle');if(title)title.textContent=creative?'INVENTARIO CREATIVO':'INVENTARIO Y FABRICACIÓN';
+ const layout=inventoryGrid.closest('.inventoryLayout');if(layout)layout.classList.toggle('creativeInventoryLayout',creative);
+ const sectionTitles=inventoryModal?.querySelectorAll('.inventorySection h3');if(sectionTitles?.[0])sectionTitles[0].textContent=creative?'OBJETOS DESBLOQUEADOS':'TUS OBJETOS';if(sectionTitles?.[1])sectionTitles[1].textContent=creative?'MODO CREATIVO':'RECETAS DISPONIBLES';
  const owned=Object.keys(inventory).filter(k=>creative||(inventory[k]||0)>0);
  const assigned=new Set(hotbarSlots.filter(k=>k!=null).map(String));
  const catalogue=owned.filter(k=>!assigned.has(String(k)));
@@ -685,6 +688,7 @@ if((location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSe
   findBlockForTest:id=>{const p=controls.object.position,cx=Math.floor(p.x),cz=Math.floor(p.z),wanted=Number(id);if(wanted===5){for(let x=cx-40;x<=cx+40;x+=1){if(x%5!==0)continue;for(let z=cz-40;z<=cz+40;z+=1){if(z%5!==0)continue;const top=Math.floor(voxelWorld.getHeightAt(x,z)-2.65);for(let y=top+1;y<=top+6;y++)if(voxelWorld.getBlock(x,y,z)===wanted)return {x,y,z,id:wanted};}}return null;}for(let radius=0;radius<=3;radius++)for(let x=-radius;x<=radius;x++)for(let z=-radius;z<=radius;z++){if(Math.max(Math.abs(x),Math.abs(z))!==radius)continue;const wx=cx+x,wz=cz+z,top=Math.floor(voxelWorld.getHeightAt(wx,wz)-2.65);for(let y=1;y<=top;y++)if(voxelWorld.getBlock(wx,y,wz)===wanted)return {x:wx,y,z:wz,id:wanted};}return null;},
   breakBlockForTest:(x,y,z)=>{const id=voxelWorld.getBlock(Number(x),Number(y),Number(z));return id?voxelWorld.breakBlockAt(Number(x),Number(y),Number(z),id):false;},
   setCreativeFlightForTest:value=>{creativeFlying=Boolean(value);player.grounded=!creativeFlying;player.jumpVelocity=0;return creativeFlying;},
+  setCameraFovForTest:value=>{camera.fov=Math.max(35,Math.min(75,Number(value)||75));camera.updateProjectionMatrix();return camera.fov;},
    updateAnimalsForTest:(now=performance.now(),dt=1)=>{updateAnimals(Number(now),Math.max(0,Math.min(2,Number(dt)||0)));return animals.filter(a=>a.visible&&!a.userData.networked).map(a=>({id:a.userData.id,behavior:a.userData.behavior,x:a.position.x,z:a.position.z}));},
    save:()=>saveWorld()
  })});
