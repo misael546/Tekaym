@@ -47,11 +47,11 @@ try{
 
  check(initial.renderStats.triangles>0&&initial.renderStats.geometries>0,'voxel world must render visible geometry in Chromium');
  await page.setViewportSize({width:1024,height:640});
- await page.waitForTimeout(120);
+ await page.waitForFunction(()=>{const canvas=document.querySelector('canvas');return canvas?.clientWidth===1024&&canvas?.clientHeight===640;},{timeout:5000});
  const resizedCanvas=await page.evaluate(()=>({width:document.querySelector('canvas')?.clientWidth,height:document.querySelector('canvas')?.clientHeight}));
  check(resizedCanvas.width===1024&&resizedCanvas.height===640,'3D canvas must resize with the browser viewport; actual='+JSON.stringify(resizedCanvas));
  await page.setViewportSize({width:1365,height:768});
- await page.waitForTimeout(120);
+ await page.waitForFunction(()=>{const canvas=document.querySelector('canvas');return canvas?.clientWidth===1365&&canvas?.clientHeight===768;},{timeout:5000});
  const restoredCanvas=await page.evaluate(()=>({width:document.querySelector('canvas')?.clientWidth,height:document.querySelector('canvas')?.clientHeight}));
  check(restoredCanvas.width===1365&&restoredCanvas.height===768,'3D canvas must restore its desktop dimensions after resizing; actual='+JSON.stringify(restoredCanvas));
  const spawnObstructions=await page.evaluate(()=>window.__TEKAYM_E2E__.spawnClearance());
