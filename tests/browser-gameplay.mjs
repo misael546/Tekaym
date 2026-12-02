@@ -28,6 +28,8 @@ try{
  const desktop=await browser.newContext({viewport:{width:1365,height:768},recordVideo:{dir:'artifacts/browser',size:{width:1365,height:768}}});
  const page=await start(desktop,'desktop');
  const initial=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ const launcherBox=await page.locator('#openDirectorChat').boundingBox();
+ check(Boolean(launcherBox)&&Math.abs(launcherBox.x+launcherBox.width/2-1365/2)<2,'Director chat launcher must be centered and clear of the desktop survival HUD');
  await page.locator('#openDirectorChat').click();
  await page.locator('#directorChat:not(.hidden)').waitFor();
  await page.locator('#directorChatInput').fill('Hola Tekaym');
