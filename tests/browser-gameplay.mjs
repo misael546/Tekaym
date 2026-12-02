@@ -46,6 +46,7 @@ try{
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().gameMode==='survival');
  check((await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot())).inventoryUnlocked<35,'/supervivencia must restore the saved survival inventory instead of keeping creative items');
  await page.locator('#closeDirectorChat').click();
+ check(await page.evaluate(()=>document.activeElement?.id!=='directorChatInput'),'closing Tekaym chat must release keyboard focus so player movement keeps working');
 
  check(initial.renderStats.triangles>0&&initial.renderStats.geometries>0,'voxel world must render visible geometry in Chromium');
  await page.setViewportSize({width:1024,height:640});
