@@ -77,6 +77,16 @@ try{
  check(fogWorld.worldDirective.weather==='fog'&&fogWorld.fogNear===7&&fogWorld.fogFar===58,'AI fog weather must reduce visibility in the 3D world');
  await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
  check(!(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().rainVisible)),'clear weather must hide rain particles');
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setWeatherForTest('clear',0);window.__TEKAYM_E2E__.setNeedsForTest(100,100);});
+ const clearNeeds=await page.evaluate(()=>window.__TEKAYM_E2E__.simulateNeedsForTest(10));
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setWeatherForTest('rain',.8);window.__TEKAYM_E2E__.setNeedsForTest(100,100);});
+ const rainNeeds=await page.evaluate(()=>window.__TEKAYM_E2E__.simulateNeedsForTest(10));
+ check(rainNeeds.thirst>clearNeeds.thirst,'rain must reduce thirst loss in actual survival simulation');
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setWeatherForTest('clear',0);window.__TEKAYM_E2E__.setNeedsForTest(100,100);});
+ const clearHunger=await page.evaluate(()=>window.__TEKAYM_E2E__.simulateNeedsForTest(10));
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setWeatherForTest('storm',1);window.__TEKAYM_E2E__.setNeedsForTest(100,100);});
+ const stormHunger=await page.evaluate(()=>window.__TEKAYM_E2E__.simulateNeedsForTest(10));
+ check(stormHunger.hunger<clearHunger.hunger,'storm weather must increase hunger loss in actual survival simulation');
  await page.evaluate(()=>window.__TEKAYM_E2E__.triggerStormFlashForTest());
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().stormFlashIntensity>0);
  const stormFlash=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
