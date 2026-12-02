@@ -71,6 +71,13 @@ try{
  await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().rainVisible===false);
  check(!(await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().rainVisible)),'clear weather must hide rain particles');
+ await page.evaluate(()=>window.__TEKAYM_E2E__.triggerStormFlashForTest());
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().stormFlashIntensity>0);
+ const stormFlash=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(stormFlash.worldDirective.weather==='storm'&&stormFlash.stormFlashIntensity>0,'AI storm weather must produce a visible lightning flash');
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().stormFlashIntensity===0,{timeout:2000});
+ check((await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot().stormFlashIntensity))===0,'lightning flash must fade instead of remaining stuck on');
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
  await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(660));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
  const beforeNeeds=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
