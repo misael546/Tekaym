@@ -157,6 +157,12 @@ try{
  await phone.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().jumpVelocity>0);
  const afterJump=await phone.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(!afterJump.grounded&&afterJump.jumpVelocity>0,'touch jump must activate upward movement');
+ await phone.locator('#openInventory').tap();
+ await phone.locator('#inventoryModal:not(.hidden)').waitFor();
+ check(await phone.locator('#inventoryModal').isVisible(),'touch inventory button must open the inventory overlay');
+ await phone.locator('#closeInventory').tap();
+ await phone.locator('#inventoryModal').waitFor({state:'hidden'});
+ check(await phone.locator('#inventoryModal').isHidden(),'touch inventory close must return to gameplay');
  await phone.screenshot({path:'artifacts/browser/touch-survival-e2e.png'});
  await mobile.close();
  assert.deepEqual(errors,[],'browser runtime errors: '+errors.join(' | '));
