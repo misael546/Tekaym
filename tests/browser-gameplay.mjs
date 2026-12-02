@@ -25,7 +25,7 @@ async function start(context,label,mode='survival'){
  return page;
 }
 try{
- const desktop=await browser.newContext({viewport:{width:1365,height:768}});
+ const desktop=await browser.newContext({viewport:{width:1365,height:768},recordVideo:{dir:'artifacts/browser',size:{width:1365,height:768}}});
  const page=await start(desktop,'desktop');
  const initial=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(initial.renderStats.triangles>0&&initial.renderStats.geometries>0,'voxel world must render visible geometry in Chromium');
@@ -144,7 +144,9 @@ try{
  check(Number.isFinite(savedWorld?.worldClock),'saved world must preserve its day-night clock');
  check(savedWorld?.worldWeather===weatherBeforeSave,'saved world must preserve AI Director weather');
  await page.screenshot({path:'artifacts/browser/desktop-survival-e2e.png'});
+ const desktopVideo=page.video();
  await desktop.close();
+ if(desktopVideo)await desktopVideo.saveAs('artifacts/browser/desktop-movement.webm');
 
  const mobile=await browser.newContext({viewport:{width:844,height:390},screen:{width:844,height:390},deviceScaleFactor:1,isMobile:true,hasTouch:true});
  const phone=await start(mobile,'touch-landscape');
@@ -194,6 +196,7 @@ try{
  await jumpButton.dispatchEvent('pointerdown',{pointerId:122,pointerType:'touch',isPrimary:true});
  await creative.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().creativeFlying===true);
  await jumpButton.dispatchEvent('pointerup',{pointerId:122,pointerType:'touch',isPrimary:true});
+ await creative.waitForTimeout(400);
  const flightStart=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  await jumpButton.dispatchEvent('pointerdown',{pointerId:123,pointerType:'touch',isPrimary:true});
  await creative.waitForTimeout(420);
@@ -205,6 +208,7 @@ try{
  await creative.locator('#touchCrouch').tap();
  const flightDown=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(flightDown.position.y<flightUp.position.y,'crouch control must lower the player while flying');
+ await creative.evaluate(()=>window.__TEKAYM_E2E__.groundPlayer());
  const animalTypes=['cow','pig','chicken'];
  for(let i=0;i<animalTypes.length;i++)await creative.evaluate(({type,i})=>{const p=window.__TEKAYM_E2E__.snapshot().position;window.__TEKAYM_E2E__.spawnAnimalForTest(p.x+(i-1)*2,p.z-12-i*2,type);},{type:animalTypes[i],i});
  const skins=await creative.evaluate(()=>window.__TEKAYM_E2E__.snapshot().animalSkins);
