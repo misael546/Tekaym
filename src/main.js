@@ -240,11 +240,22 @@ function makeAnimal(type){
 }
 function spawnAnimal(type){const a=makeAnimal(type);a.position.copy(randomNearPlayer(8,26));a.userData.id='animal-'+(++animalSequence);scene.add(a);animals.push(a);return a}
 function updateAnimals(now,dt){
- const activity=Math.max(.15,aiWorldDirective.wildlifeActivity??1);if(!connected&&isDaylight()&&animals.filter(a=>a.visible&&!a.userData.networked).length<8&&now-lastAnimalSpawn>2200/activity){spawnAnimal(['chicken','pig','cow'][Math.floor(Math.random()*3)]);lastAnimalSpawn=now}
- for(const a of animals){if(!a.visible)continue;for(const part of a.children){if(part.userData.walkLeg)part.rotation.x=Math.sin(now*.009+part.userData.phase)*.28}if(a.userData.networked){const tx=Number(a.userData.targetX),tz=Number(a.userData.targetZ);if(Number.isFinite(tx)&&Number.isFinite(tz)){a.position.x+=(tx-a.position.x)*Math.min(1,dt*5);a.position.z+=(tz-a.position.z)*Math.min(1,dt*5);a.position.y=voxelWorld.getHeightAt(a.position.x,a.position.z)-1.65}continue}a.userData.nextTurn-=dt;if(a.userData.nextTurn<=0){a.userData.dir=Math.random()*Math.PI*2;a.userData.nextTurn=2+Math.random()*4}
-  const speed=(a.userData.type==='chicken'?.58:.34)*activity,nx=a.position.x+Math.sin(a.userData.dir)*speed*dt,nz=a.position.z+Math.cos(a.userData.dir)*speed*dt;
-  if(Math.hypot(nx-controls.object.position.x,nz-controls.object.position.z)<36){a.position.x=nx;a.position.z=nz;a.position.y=voxelWorld.getHeightAt(nx,nz)-1.65;a.rotation.y=a.userData.dir}
-  if(Math.hypot(a.position.x-controls.object.position.x,a.position.z-controls.object.position.z)>58)a.visible=false;
+ const activity=Math.max(.15,aiWorldDirective.wildlifeActivity??1),storm=aiWorldDirective.weather==='storm';
+ if(!connected&&isDaylight()&&animals.filter(a=>a.visible&&!a.userData.networked).length<8&&now-lastAnimalSpawn>2200/activity){spawnAnimal(['chicken','pig','cow'][Math.floor(Math.random()*3)]);lastAnimalSpawn=now}
+ for(const a of animals){
+  if(!a.visible)continue;
+  for(const part of a.children){if(part.userData.walkLeg)part.rotation.x=Math.sin(now*.009+part.userData.phase)*.28}
+  if(a.userData.networked){const tx=Number(a.userData.targetX),tz=Number(a.userData.targetZ);if(Number.isFinite(tx)&&Number.isFinite(tz)){a.position.x+=(tx-a.position.x)*Math.min(1,dt*5);a.position.z+=(tz-a.position.z)*Math.min(1,dt*5);a.position.y=voxelWorld.getHeightAt(a.position.x,a.position.z)-1.65}continue}
+  const px=controls.object.position.x,pz=controls.object.position.z,playerDistance=Math.hypot(a.position.x-px,a.position.z-pz);
+  let threatX=px,threatZ=pz,threatDistance=playerDistance;
+  for(const z of zombies){if(!z.visible||z.userData.hp<=0)continue;const d=Math.hypot(a.position.x-z.position.x,a.position.z-z.position.z);if(d<threatDistance){threatDistance=d;threatX=z.position.x;threatZ=z.position.z}}
+  if(threatDistance<9){a.userData.behavior='fleeing';a.userData.dir=Math.atan2(a.position.x-threatX,a.position.z-threatZ);a.userData.nextTurn=.25}
+  else if(storm){a.userData.behavior='sheltering';a.userData.nextTurn=Math.max(a.userData.nextTurn,.8)}
+  else {a.userData.behavior='roaming';a.userData.nextTurn-=dt;if(a.userData.nextTurn<=0){a.userData.dir=Math.random()*Math.PI*2;a.userData.nextTurn=2+Math.random()*4}}
+  const behaviorScale=a.userData.behavior==='fleeing'?2.1:a.userData.behavior==='sheltering'?.12:1;
+  const speed=(a.userData.type==='chicken'?.58:.34)*Math.max(.12,activity)*behaviorScale,nx=a.position.x+Math.sin(a.userData.dir)*speed*dt,nz=a.position.z+Math.cos(a.userData.dir)*speed*dt;
+  if(Math.hypot(nx-px,nz-pz)<36){a.position.x=nx;a.position.z=nz;a.position.y=voxelWorld.getHeightAt(nx,nz)-1.65;a.rotation.y=a.userData.dir}
+  if(Math.hypot(a.position.x-px,a.position.z-pz)>58)a.visible=false;
  }
 }
 function jumpPlayer(){if(gameStarted&&!player.dead&&player.grounded){player.jumpVelocity=6.6;player.grounded=false;fallPeakY=controls.object.position.y;}}
@@ -613,7 +624,7 @@ function updateDayCycle(dt){worldClock=(worldClock+dt*(aiWorldDirective.timeScal
 // Test-only telemetry is available solely on a local development server with ?e2e=1.
 if((location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSearchParams(location.search).has('e2e')){
  Object.defineProperty(window,'__TEKAYM_E2E__',{configurable:false,writable:false,value:Object.freeze({
-  spawnClearance:()=>{const p=controls.object.position;let obstructions=0;for(let x=-18;x<=18;x++)for(let z=-18;z<=18;z++){if(Math.hypot(x,z)>18)continue;const wx=Math.floor(p.x)+x,wz=Math.floor(p.z)+z,ground=Math.floor(voxelWorld.getHeightAt(wx,wz)-2.65);for(let y=ground+1;y<=ground+8;y++){const id=voxelWorld.getBlock(wx,y,wz);if(id===5||id===6)obstructions++;}}return obstructions;},snapshot:()=>({gameStarted,position:{x:controls.object.position.x,y:controls.object.position.y,z:controls.object.position.z},hp:player.hp,stamina:player.stamina,hunger:player.hunger,thirst:player.thirst,grounded:player.grounded,jumpVelocity:player.jumpVelocity,worldClock,night:isNight(),visibleZombies:zombies.filter(z=>z.visible&&z.userData.hp>0).length,zombieHealth:zombies.filter(z=>z.visible&&z.userData.hp>0).map(z=>z.userData.hp),attackDebug:lastAttackDebug,playerDead:player.dead,cooldown:player.cooldown,yaw:controls.object.rotation.y,savedWorlds:getSavedWorlds().length,worldName:currentWorldMeta.name,worldDirective:{...aiWorldDirective},directorRecentKills:aiRecentKills,directorTotalKills:aiTotalKills,directorPressure:aiDirectorMemory.pressure,rainVisible:rainLines.visible,stormFlashIntensity:stormFlashLight.intensity,ambientLight:hemi.intensity,directionalLight:light.intensity,fogNear:scene.fog.near,fogFar:scene.fog.far}),
+  spawnClearance:()=>{const p=controls.object.position;let obstructions=0;for(let x=-18;x<=18;x++)for(let z=-18;z<=18;z++){if(Math.hypot(x,z)>18)continue;const wx=Math.floor(p.x)+x,wz=Math.floor(p.z)+z,ground=Math.floor(voxelWorld.getHeightAt(wx,wz)-2.65);for(let y=ground+1;y<=ground+8;y++){const id=voxelWorld.getBlock(wx,y,wz);if(id===5||id===6)obstructions++;}}return obstructions;},snapshot:()=>({animals:animals.filter(a=>a.visible&&!a.userData.networked).map(a=>({id:a.userData.id,type:a.userData.type,behavior:a.userData.behavior,x:a.position.x,z:a.position.z})),gameStarted,position:{x:controls.object.position.x,y:controls.object.position.y,z:controls.object.position.z},hp:player.hp,stamina:player.stamina,hunger:player.hunger,thirst:player.thirst,grounded:player.grounded,jumpVelocity:player.jumpVelocity,worldClock,night:isNight(),visibleZombies:zombies.filter(z=>z.visible&&z.userData.hp>0).length,zombieHealth:zombies.filter(z=>z.visible&&z.userData.hp>0).map(z=>z.userData.hp),attackDebug:lastAttackDebug,playerDead:player.dead,cooldown:player.cooldown,yaw:controls.object.rotation.y,savedWorlds:getSavedWorlds().length,worldName:currentWorldMeta.name,worldDirective:{...aiWorldDirective},directorRecentKills:aiRecentKills,directorTotalKills:aiTotalKills,directorPressure:aiDirectorMemory.pressure,rainVisible:rainLines.visible,stormFlashIntensity:stormFlashLight.intensity,ambientLight:hemi.intensity,directionalLight:light.intensity,fogNear:scene.fog.near,fogFar:scene.fog.far}),
   setClock:value=>{const n=Number(value);if(!Number.isFinite(n)||n<0||n>=1200)throw new RangeError('Invalid test clock');worldClock=n;nightActive=false;},
   groundPlayer:()=>{const p=controls.object.position;p.y=voxelWorld.getHeightAt(p.x,p.z);player.grounded=true;player.jumpVelocity=0;autoJump=null;fallPeakY=null;},
   jump:()=>{player.jumpVelocity=6.6;player.grounded=false;fallPeakY=controls.object.position.y;return player.jumpVelocity;},
@@ -624,7 +635,9 @@ if((location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSe
    simulateNeedsForTest:seconds=>{const duration=Math.max(0,Math.min(120,Number(seconds)||0));updateNeeds(duration);return {hunger:player.hunger,thirst:player.thirst};},
    setWeatherForTest:(weather,intensity=0)=>{if(!['clear','cloudy','fog','rain','storm'].includes(weather))throw new RangeError('Invalid test weather');const amount=Math.max(0,Math.min(1,Number(intensity)||0));aiWorldDirective={...aiWorldDirective,weather,weatherIntensity:amount};aiDirectorMemory={...aiDirectorMemory,weather,weatherIntensity:amount};return {...aiWorldDirective};},
   triggerStormFlashForTest:()=>{aiWorldDirective={...aiWorldDirective,weather:'storm',weatherIntensity:1};stormFlashTimer=.2;nextStormFlashAt=performance.now()+60000;},
-  save:()=>saveWorld()
+  spawnAnimalForTest:(x=controls.object.position.x+4,z=controls.object.position.z)=>{const a=spawnAnimal('chicken');a.position.set(Number(x),voxelWorld.getHeightAt(Number(x),Number(z))-1.65,Number(z));a.userData.dir=0;a.userData.nextTurn=10;a.visible=true;return a.userData.id;},
+   updateAnimalsForTest:(now=performance.now(),dt=1)=>{updateAnimals(Number(now),Math.max(0,Math.min(2,Number(dt)||0)));return animals.filter(a=>a.visible&&!a.userData.networked).map(a=>({id:a.userData.id,behavior:a.userData.behavior,x:a.position.x,z:a.position.z}));},
+   save:()=>saveWorld()
  })});
 }
 
