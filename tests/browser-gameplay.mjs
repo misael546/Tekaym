@@ -28,6 +28,23 @@ try{
  const desktop=await browser.newContext({viewport:{width:1365,height:768},recordVideo:{dir:'artifacts/browser',size:{width:1365,height:768}}});
  const page=await start(desktop,'desktop');
  const initial=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ await page.locator('#openDirectorChat').click();
+ await page.locator('#directorChat:not(.hidden)').waitFor();
+ await page.locator('#directorChatInput').fill('Hola Tekaym');
+ await page.locator('#directorChatForm').locator('button[type="submit"]').click();
+ await page.getByText(/Soy Tekaym|Soy Tekaym, el Director IA|Hola!/i).first().waitFor();
+ check(await page.locator('#directorChatLog .directorChatMessage.director').count()>=2,'Tekaym chat must greet the player and answer a greeting');
+ await page.locator('#directorChatInput').fill('/creativo');
+ await page.locator('#directorChatForm').locator('button[type="submit"]').click();
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().gameMode==='creative');
+ const chatCreative=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(chatCreative.hunger===100&&chatCreative.thirst===100&&chatCreative.hp===100&&chatCreative.inventoryUnlocked>=35,'/creativo chat command must activate creative survival rules and unlock all items');
+ await page.locator('#directorChatInput').fill('/supervivencia');
+ await page.locator('#directorChatForm').locator('button[type="submit"]').click();
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().gameMode==='survival');
+ check((await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot())).inventoryUnlocked<35,'/supervivencia must restore the saved survival inventory instead of keeping creative items');
+ await page.locator('#closeDirectorChat').click();
+
  check(initial.renderStats.triangles>0&&initial.renderStats.geometries>0,'voxel world must render visible geometry in Chromium');
  await page.setViewportSize({width:1024,height:640});
  await page.waitForTimeout(120);
