@@ -48,6 +48,12 @@ try{
  await page.locator('#knifeHit').click();
  const secondHit=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
  check(secondHit.zombieHealth.some(h=>h<firstZombieHealth),'attack must work again after cooldown; first='+firstZombieHealth+' snapshot='+JSON.stringify(secondHit));
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().cooldown===0,{timeout:8000});
+ await page.evaluate(()=>window.__TEKAYM_E2E__.setTrainingZombieHealth(5));
+ await page.locator('#knifeHit').click();
+ await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().directorTotalKills===1,{timeout:3000});
+ const directorCombat=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
+ check(directorCombat.directorTotalKills===1,'defeating a zombie must be recorded by the AI Director');
  await page.evaluate(()=>{window.__TEKAYM_E2E__.setClock(660);window.__TEKAYM_E2E__.refreshDirector();});
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
  const nightWorld=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
