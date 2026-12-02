@@ -275,6 +275,9 @@ jobs:
       - name: Check AI Director world module syntax
         run: node --check src/ai-director.mjs
 
+      - name: Test AI Director decisions and horde events
+        run: node tests/ai-director.mjs
+
       - name: Install Chromium for player-style browser tests
         run: |
           npm install --no-save --no-package-lock playwright
