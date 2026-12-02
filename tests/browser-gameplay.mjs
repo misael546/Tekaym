@@ -99,7 +99,12 @@ try{
  await page.evaluate(()=>{const p=window.__TEKAYM_E2E__.snapshot().position;window.__TEKAYM_E2E__.spawnAnimalForTest(p.x+4,p.z);window.__TEKAYM_E2E__.setWeatherForTest('clear',0);});
  const fleeingWildlife=await page.evaluate(()=>window.__TEKAYM_E2E__.updateAnimalsForTest(performance.now(),1));
  check(fleeingWildlife.some(a=>a.behavior==='fleeing'),'wildlife must flee when a player approaches');
- await page.evaluate(()=>window.__TEKAYM_E2E__.setWeatherForTest('clear',0));
+ await page.evaluate(()=>{const p=window.__TEKAYM_E2E__.snapshot().position;window.__TEKAYM_E2E__.spawnAnimalForTest(p.x+20,p.z);window.__TEKAYM_E2E__.spawnAnimalForTest(p.x+24,p.z);});
+ const herdWildlife=await page.evaluate(()=>window.__TEKAYM_E2E__.updateAnimalsForTest(performance.now(),1));
+ check(herdWildlife.some(a=>a.behavior==='herding'),'nearby animals of the same species must move as a herd');
+ await page.evaluate(()=>{window.__TEKAYM_E2E__.setWeatherForTest('clear',0);window.__TEKAYM_E2E__.setClock(660);});
+ const restingWildlife=await page.evaluate(()=>window.__TEKAYM_E2E__.updateAnimalsForTest(performance.now(),1));
+ check(restingWildlife.some(a=>a.behavior==='resting'),'wildlife must rest at night when no immediate threat is nearby');
  await page.evaluate(()=>window.__TEKAYM_E2E__.setClock(660));
  await page.waitForFunction(()=>window.__TEKAYM_E2E__.snapshot().night===true);
  const beforeNeeds=await page.evaluate(()=>window.__TEKAYM_E2E__.snapshot());
