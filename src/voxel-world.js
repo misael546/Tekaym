@@ -107,7 +107,7 @@ export function createVoxelWorld(scene, seedValue=7919) {
     // Generate deterministic tree canopies across chunk borders.
     for (let tx = startX - 2; tx < startX + CHUNK_SIZE + 2; tx++) {
       for (let tz = startZ - 2; tz < startZ + CHUNK_SIZE + 2; tz++) {
-        if (tx % 5 !== 0 || tz % 5 !== 0 || hash(tx, tz, seed) < 0.66 || Math.hypot(tx, tz) < 20) continue;
+        if (tx % 5 !== 0 || tz % 5 !== 0 || hash(tx, tz, seed) < 0.66 || Math.hypot(tx, tz) < 22) continue;
         const ground = surfaceY(tx, tz), trunk = 3 + Math.floor(hash(tz, tx, seed + 1) * 3);
         for (let y = 1; y <= trunk; y++) putRaw(tx, ground + y, tz, BLOCK.WOOD);
         for (let dy = -1; dy <= 2; dy++) {
