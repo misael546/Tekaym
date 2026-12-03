@@ -4,12 +4,13 @@ import {PointerLockControls} from 'three/addons/controls/PointerLockControls.js'
 import {GAME_VERSION,SERVER_URL,HTTP_SERVER_URL} from './config.js';
 import {createDirectHost,createDirectGuest} from './direct-p2p.js';
 import {createVoxelWorld} from './voxel-world.js';
+import {createAIDirector,evaluateDirector,getSurvivalRates} from './ai-director.mjs';
 
 const $=id=>document.getElementById(id);
 let toastTimer=0,toastElement=null;function showToast(message){if(!toastElement){toastElement=document.createElement('div');toastElement.setAttribute('role','status');toastElement.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);max-width:88vw;padding:9px 13px;border:1px solid #5b6a78;border-radius:9px;background:#111a24ed;color:#f2f5f8;font:700 12px Arial,sans-serif;text-align:center;opacity:0;transition:opacity .15s;pointer-events:none;z-index:80';document.body.appendChild(toastElement)}toastElement.textContent=message;toastElement.style.opacity='1';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{if(toastElement)toastElement.style.opacity='0'},1900)}
 const isTouchDevice=('ontouchstart' in window)||navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches;
 const serverIsConfigured=!/YOUR-SUBDOMAIN|YOUR-TEKAYM/.test(SERVER_URL);
-const boot=$('boot'),bootStatus=$('bootStatus'),loginGate=$('loginGate'),loginStatus=$('loginStatus'),googleButton=$('googleButton'),gameMenu=$('gameMenu'),inventoryModal=$('inventoryModal'),recipeList=$('recipeList'),inventoryGrid=$('inventoryGrid'),hotbarEl=$('hotbar'); let gameStarted=false,selectedHotbar=0,hotbarSlots=Array(8).fill(null),worldSeed=7919,openedCraftingStation=false;
+const boot=$('boot'),bootStatus=$('bootStatus'),loginGate=$('loginGate'),loginStatus=$('loginStatus'),googleButton=$('googleButton'),gameMenu=$('gameMenu'),inventoryModal=$('inventoryModal'),recipeList=$('recipeList'),inventoryGrid=$('inventoryGrid'),hotbarEl=$('hotbar'); let gameStarted=false,selectedHotbar=0,hotbarSlots=Array(8).fill(null),worldSeed=7919,openedCraftingStation=false,lastAttackDebug={};
 const hpText=$('hpText'),hpFill=$('hpFill'),stamText=$('stamText'),stamFill=$('stamFill'),hungerText=$('hungerText'),hungerFill=$('hungerFill'),thirstText=$('thirstText'),thirstFill=$('thirstFill'),zoneText=$('zoneText'),hint=$('hint'),damageFlash=$('damageFlash'),knifeHit=$('knifeHit'),mineButton=$('mineButton'),placeButton=$('placeButton'),inventoryText=$('inventoryText'),selectedText=$('selectedText');
 let activeRoomCode='main';
 
@@ -22,15 +23,19 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,isTouchDevice?1.15:1.6));render
 const controls=new PointerLockControls(camera,renderer.domElement);scene.add(controls.object);
 const hemi=new THREE.HemisphereLight(0xb9e3ff,0x4b613c,1.65);scene.add(hemi);
 const light=new THREE.DirectionalLight(0xffe2b8,1.6);light.position.set(22,30,16);light.castShadow=true;scene.add(light);
+const stormFlashLight=new THREE.PointLight(0xc8ddff,0,52,2);stormFlashLight.castShadow=false;scene.add(stormFlashLight);
+let stormFlashTimer=0,nextStormFlashAt=0;
 const sunMesh=new THREE.Mesh(new THREE.SphereGeometry(4,12,8),new THREE.MeshBasicMaterial({color:0xffdf88}));scene.add(sunMesh);
 const moonMesh=new THREE.Mesh(new THREE.SphereGeometry(2.8,12,8),new THREE.MeshBasicMaterial({color:0xd9e4f5}));scene.add(moonMesh);
 const starField=new THREE.Group();for(let i=0;i<70;i++){const star=new THREE.Mesh(new THREE.SphereGeometry(.22+Math.random()*.2,4,4),new THREE.MeshBasicMaterial({color:0xe8efff}));const a=Math.random()*Math.PI*2,e=.12+Math.random()*1.15,r=115;star.position.set(Math.cos(a)*Math.cos(e)*r,Math.sin(e)*r,Math.sin(a)*Math.cos(e)*r);starField.add(star)}scene.add(starField);
+const rainCount=isTouchDevice?90:220,rainPositions=new Float32Array(rainCount*6);for(let i=0;i<rainCount;i++){const j=i*6,x=Math.random()*38-19,z=Math.random()*38-19,y=4+Math.random()*24;rainPositions[j]=x;rainPositions[j+1]=y;rainPositions[j+2]=z;rainPositions[j+3]=x-.06;rainPositions[j+4]=y-1.15;rainPositions[j+5]=z-.06;}const rainGeometry=new THREE.BufferGeometry();rainGeometry.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));const rainMaterial=new THREE.LineBasicMaterial({color:0xb9d5f4,transparent:true,opacity:.55,depthWrite:false});const rainLines=new THREE.LineSegments(rainGeometry,rainMaterial);rainLines.visible=false;scene.add(rainLines);
 
 let voxelWorld=createVoxelWorld(scene,worldSeed);
 zoneText.textContent='MUNDO CÚBICO';
 const BLOCK=voxelWorld.BLOCK;
 const inventory={1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0,10:0,11:0,12:0,13:0,14:0,planks:0,sticks:0,coal:0,furnaceFuel:0,ironIngot:0,goldIngot:0,pickaxe:0,stonePickaxe:0,ironPickaxe:0,axe:0,stoneAxe:0,shovel:0,stoneShovel:0,sword:0,stoneSword:0,ironSword:0,ironAxe:0,ironShovel:0,craftingTable:0,furnace:0,rawBeef:0,rawPork:0,rawChicken:0,cookedBeef:0,cookedPork:0,cookedChicken:0,leather:0,feathers:0,stoneTips:0,arrows:0};
 let selectedBlock=BLOCK.DIRT,worldClock=0;
+let aiWorldDirective={phase:'day',timeScale:1,isNight:false,weather:'clear',weatherIntensity:0};
 const torchLights=new Map();
 let furnaceQueue=[],furnaceProgress=0;
 let audioContext=null,ambientTimer=null,ambientOn=false,ambientIndex=0;
@@ -40,8 +45,11 @@ syncTorchLights();
 const loader=new GLTFLoader(),assetRoot=new THREE.Group();scene.add(assetRoot);
 const zombies=[],animals=[],remotePlayers=new Map();
 let nightActive=false,lastAnimalSpawn=0,animalSequence=0;
+let aiDirectorMemory=createAIDirector({seed:worldSeed}),aiDirectorLastCheck=0,aiDirectorTick=0;
+let aiRecentKills=0,aiTotalKills=0;
 const worldClockText=$('worldClock');let lastClockSave=0;
-const keys={w:false,a:false,s:false,d:false};
+const keys={w:false,a:false,s:false,d:false,jump:false};
+let creativeFlying=false,lastJumpTap=0;
 let streamedChunkX=Infinity,streamedChunkZ=Infinity;
 const player={id:null,name:'Jugador',hp:100,maxHp:100,stamina:100,hunger:100,thirst:100,cooldown:0,dead:false,grounded:true,jumpVelocity:0};let autoJump=null;
 let knife=null,handModel=null,heldVisual=null,heldSwing=0,blockParticles=[],droppedItems=[],miningIndicator=null,miningTarget=null,miningProgress=0,miningActive=false,mineSingle=false,miningNdc=null,fallPeakY=null,socket=null,googleIdToken='',lookYaw=0,lookPitch=0,last=performance.now(),lastNet=0,lastSentX=Infinity,lastSentZ=Infinity,lastAutoSave=0,lastP2PHeartbeat=0,googleReady=false,connected=false;
@@ -125,13 +133,55 @@ function selectHotbar(i){selectedHotbar=Math.max(0,Math.min(7,i));const k=hotbar
 function addToHotbar(key){const k=String(key);if((inventory[k]||0)<=0)return false;if(hotbarSlots.some(v=>String(v)===k))return true;for(let offset=0;offset<hotbarSlots.length;offset++){const i=(selectedHotbar+offset)%hotbarSlots.length;if(hotbarSlots[i]==null||(inventory[String(hotbarSlots[i])]||0)<=0){hotbarSlots[i]=k;renderHotbar();return true}}return false}
 const RECIPES=[{name:'Puntas de piedra ×4',cost:{3:1},out:'stoneTips',amount:4},{name:'Flecha ×1',cost:{sticks:1,stoneTips:1,feathers:1},out:'arrows',amount:1},{name:'Tablas ×4',cost:{5:1},out:'11',amount:4},{name:'Palos ×4',cost:{11:2},out:'sticks',amount:4},{name:'Mesa de trabajo',cost:{11:4},out:'12',amount:1},{name:'Pico de madera',cost:{11:3,sticks:2},out:'pickaxe',amount:1},{name:'Hacha de madera',cost:{11:3,sticks:2},out:'axe',amount:1},{name:'Pala de madera',cost:{11:1,sticks:2},out:'shovel',amount:1},{name:'Espada de madera',cost:{11:2,sticks:1},out:'sword',amount:1},{name:'Pico de piedra',cost:{3:3,sticks:2},out:'stonePickaxe',amount:1},{name:'Hacha de piedra',cost:{3:3,sticks:2},out:'stoneAxe',amount:1},{name:'Pala de piedra',cost:{3:1,sticks:2},out:'stoneShovel',amount:1},{name:'Espada de piedra',cost:{3:2,sticks:1},out:'stoneSword',amount:1},{name:'Horno',cost:{3:8},out:'13',amount:1},{name:'Antorchas ×4',cost:{coal:1,sticks:1},out:'14',amount:4},{name:'Pico de hierro',cost:{ironIngot:3,sticks:2},out:'ironPickaxe',amount:1},{name:'Hacha de hierro',cost:{ironIngot:3,sticks:2},out:'ironAxe',amount:1},{name:'Pala de hierro',cost:{ironIngot:1,sticks:2},out:'ironShovel',amount:1},{name:'Espada de hierro',cost:{ironIngot:2,sticks:1},out:'ironSword',amount:1}];
 function canCraftRecipe(r){return Object.entries(r.cost).every(([k,n])=>(inventory[k]||0)>=n)}
-function renderInventory(){if(!inventoryGrid||!recipeList)return;inventoryGrid.innerHTML='';const owned=Object.keys(inventory).filter(k=>(inventory[k]||0)>0);const assigned=new Set(hotbarSlots.filter(k=>k!=null).map(String));const keys=[...hotbarSlots,...owned.filter(k=>!assigned.has(String(k)))].slice(0,32);for(let i=0;i<32;i++){const k=i<8?hotbarSlots[i]:keys[i]||null;const b=document.createElement('button');b.className='inventoryItem inventorySlot'+(i<8?' quickSlot':'')+(i===selectedHotbar?' selectedInventorySlot':'');b.type='button';if(k){b.innerHTML='<span>'+itemGlyph(k)+'</span><b>'+itemLabel(k)+'</b><small>×'+(inventory[k]||0)+'</small>';}else{b.classList.add('emptySlot');b.innerHTML='<span></span><b></b>';}b.addEventListener('click',()=>{if(i<8){if(k){hotbarSlots[i]=null;renderHotbar();updateInventoryHud();saveWorld();renderInventory();showToast('Objeto guardado en el inventario.');}}else if(k){if(!addToHotbar(k))showToast('La barra rápida está llena. Guarda un objeto de la primera fila para liberar espacio.');updateInventoryHud();saveWorld();renderInventory();}});inventoryGrid.appendChild(b)}recipeList.innerHTML='';const TABLE_RECIPES=new Set(['Pico de piedra','Hacha de piedra','Pala de piedra','Espada de piedra','Pico de hierro','Espada de hierro','Hacha de hierro','Pala de hierro']);for(const r of RECIPES){const hasMaterials=canCraftRecipe(r),needsTable=TABLE_RECIPES.has(r.name),stationReady=!needsTable||openedCraftingStation;const b=document.createElement('button');b.className='recipeItem'+(!hasMaterials||!stationReady?' recipeUnavailable':'');b.type='button';b.disabled=!hasMaterials||!stationReady;b.innerHTML='<span class="recipeGlyph">'+itemGlyph(r.out)+'</span><span><b>'+r.name+'</b><small>'+Object.entries(r.cost).map(([k,n])=>itemLabel(k)+' '+n).join(' · ')+(needsTable&&!openedCraftingStation?' · Requiere mesa':'')+'</small></span><strong>'+(stationReady?(hasMaterials?'FABRICAR':'FALTAN MATERIALES'):'MESA')+'</strong>';b.addEventListener('click',()=>{if(!hasMaterials||!stationReady)return;if(craftRecipe(r.cost,r.out,r.amount,r.name)){renderInventory();renderHotbar()}});recipeList.appendChild(b)}}
+function renderInventory(){
+ if(!inventoryGrid||!recipeList)return;
+ inventoryGrid.innerHTML='';
+ const creative=currentWorldMeta.mode==='creative';
+ const title=$('inventoryTitle');if(title)title.textContent=creative?'INVENTARIO CREATIVO':'INVENTARIO Y FABRICACIÓN';
+ const layout=inventoryGrid.closest('.inventoryLayout');if(layout)layout.classList.toggle('creativeInventoryLayout',creative);
+ const sectionTitles=inventoryModal?.querySelectorAll('.inventorySection h3');if(sectionTitles?.[0])sectionTitles[0].textContent=creative?'OBJETOS DESBLOQUEADOS':'TUS OBJETOS';if(sectionTitles?.[1])sectionTitles[1].textContent=creative?'MODO CREATIVO':'RECETAS DISPONIBLES';
+ const owned=Object.keys(inventory).filter(k=>creative||(inventory[k]||0)>0);
+ const assigned=new Set(hotbarSlots.filter(k=>k!=null).map(String));
+ const catalogue=owned.filter(k=>!assigned.has(String(k)));
+ const keys=[...hotbarSlots,...catalogue];
+ const total=creative?8+catalogue.length:32;
+ for(let i=0;i<total;i++){
+  const k=i<8?hotbarSlots[i]:creative?catalogue[i-8]:keys[i]||null;
+  const b=document.createElement('button');
+  b.className='inventoryItem inventorySlot'+(i<8?' quickSlot':'')+(i===selectedHotbar?' selectedInventorySlot':'');
+  b.type='button';
+  if(k)b.innerHTML='<span>'+itemGlyph(k)+'</span><b>'+itemLabel(k)+'</b><small>×'+(inventory[k]||0)+'</small>';
+  else{b.classList.add('emptySlot');b.innerHTML='<span></span><b></b>';}
+  b.addEventListener('click',()=>{
+   if(creative&&i>=8&&k){
+    let slot=hotbarSlots.findIndex(v=>v==null);
+    if(slot<0)slot=selectedHotbar;
+    hotbarSlots[slot]=String(k);selectedHotbar=slot;
+    renderHotbar();updateInventoryHud();saveWorld();renderInventory();
+    showToast(itemLabel(k)+' añadido al espacio '+(slot+1)+'.');return;
+   }
+   if(i<8&&k){hotbarSlots[i]=null;renderHotbar();updateInventoryHud();saveWorld();renderInventory();showToast('Objeto guardado en el inventario.');}
+   else if(k){if(!addToHotbar(k))showToast('La barra rápida está llena.');updateInventoryHud();saveWorld();renderInventory();}
+  });
+  inventoryGrid.appendChild(b);
+ }
+ recipeList.innerHTML='';
+ if(creative){recipeList.innerHTML='<div class="emptyInventory">MODO CREATIVO · Todos los objetos están desbloqueados. Toca un objeto para asignarlo a tu barra de 8 espacios. Si está llena, reemplazará el espacio seleccionado.</div>';return;}
+ const TABLE_RECIPES=new Set(['Pico de piedra','Hacha de piedra','Pala de piedra','Espada de piedra','Pico de hierro','Espada de hierro','Hacha de hierro','Pala de hierro']);
+ for(const r of RECIPES){
+  const hasMaterials=canCraftRecipe(r),needsTable=TABLE_RECIPES.has(r.name),stationReady=!needsTable||openedCraftingStation;
+  const b=document.createElement('button');b.className='recipeItem'+(!hasMaterials||!stationReady?' recipeUnavailable':'');b.type='button';b.disabled=!hasMaterials||!stationReady;
+  b.innerHTML='<span class="recipeGlyph">'+itemGlyph(r.out)+'</span><span><b>'+r.name+'</b><small>'+Object.entries(r.cost).map(([k,n])=>itemLabel(k)+' '+n).join(' · ')+(needsTable&&!openedCraftingStation?' · Requiere mesa':'')+'</small></span><strong>'+(stationReady?(hasMaterials?'FABRICAR':'FALTAN MATERIALES'):'MESA')+'</strong>';
+  b.addEventListener('click',()=>{if(!hasMaterials||!stationReady)return;if(craftRecipe(r.cost,r.out,r.amount,r.name)){renderInventory();renderHotbar()}});
+  recipeList.appendChild(b);
+ }
+}
 function openInventory(){if(!gameStarted)return;openedCraftingStation=false;const title=$('inventoryTitle');if(title)title.textContent='INVENTARIO Y FABRICACIÓN';renderInventory();inventoryModal?.classList.remove('hidden');if(innerWidth>800&&controls.isLocked)controls.unlock()}
 function openCraftingTable(){if(!gameStarted)return;openedCraftingStation=true;const title=$('inventoryTitle');if(title)title.textContent='MESA DE TRABAJO';renderInventory();inventoryModal?.classList.remove('hidden');playSfx('craft');if(innerWidth>800&&controls.isLocked)controls.unlock()}
 function interactWithBlock(ndc=null){const hit=voxelWorld.targetFromCamera(camera,ndc);if(!hit)return false;if(voxelWorld.getBlock(hit.x,hit.y,hit.z)===BLOCK.CRAFTING_TABLE){openCraftingTable();return true}return false}
 function closeInventory(){inventoryModal?.classList.add('hidden');openedCraftingStation=false;const title=$('inventoryTitle');if(title)title.textContent='INVENTARIO Y FABRICACIÓN'}
-function beginLocalWorld(isNew){const worldConfig=arguments[1]??null;disconnectMultiplayer();miningActive=false;mineSingle=false;miningTarget=null;miningProgress=0;fallPeakY=null;for(const d of droppedItems){scene.remove(d);d.geometry.dispose();d.material.dispose()}droppedItems=[];if(isTouchDevice)requestLandscape();gameStarted=true;loginGate.classList.add('hidden');gameMenu.classList.add('hidden');$('worldCreateModal')?.classList.add('hidden');$('settingsModal')?.classList.add('hidden');inventoryModal?.classList.add('hidden');$('hud').style.display='block';$('touch').style.display='';if(isNew){miningActive=false;mineSingle=false;miningTarget=null;miningProgress=0;fallPeakY=null;for(const d of droppedItems){scene.remove(d);d.geometry.dispose();d.material.dispose()}droppedItems=[];worldSeed=Number.isFinite(Number(worldConfig?.seed))&&String(worldConfig?.seed).trim()!==''?Number(worldConfig.seed):Math.floor(Math.random()*2147483000)+1;activeRoomCode=worldConfig?.id||'local-'+Date.now().toString(36);currentWorldMeta={id:activeRoomCode,name:worldConfig?.name||'Mi mundo',seed:worldSeed,mode:worldConfig?.mode||'survival',difficulty:worldConfig?.difficulty||'normal',updatedAt:Date.now()};voxelWorld.dispose();voxelWorld=createVoxelWorld(scene,worldSeed);for(const k of Object.keys(inventory))inventory[k]=0;hotbarSlots=Array(8).fill(null);selectedHotbar=0;selectedBlock=BLOCK.DIRT;if(currentWorldMeta.mode==='creative'){hotbarSlots=[1,2,3,4,5,6,7,8];for(let id=1;id<=8;id++)inventory[id]=9999;}furnaceQueue=[];furnaceProgress=0;worldClock=0;player.hp=player.maxHp;player.stamina=100;player.hunger=100;player.thirst=100;player.grounded=true;player.jumpVelocity=0;controls.object.position.copy(voxelWorld.safeSpawn());camera.rotation.set(0,0,0);lookYaw=lookPitch=0;}else{miningActive=false;mineSingle=false;miningTarget=null;miningProgress=0;fallPeakY=null;player.grounded=true;player.jumpVelocity=0;activeRoomCode=worldConfig?.id||localStorage.getItem('tekaym-last-world')||'local-default';currentWorldMeta={...currentWorldMeta,...(worldConfig||{}),id:activeRoomCode};try{const saved=JSON.parse(localStorage.getItem(roomSaveKey())||'null');if(Number.isFinite(Number(saved?.worldSeed))){worldSeed=Number(saved.worldSeed);voxelWorld.dispose();voxelWorld=createVoxelWorld(scene,worldSeed);controls.object.position.copy(voxelWorld.safeSpawn())}if(saved?.blocks)voxelWorld.applyChanges(saved.blocks);if(Array.isArray(saved?.droppedItems))for(const d of saved.droppedItems){if(d&&typeof d.key==='string'&&Number.isFinite(Number(d.x))&&Number.isFinite(Number(d.y))&&Number.isFinite(Number(d.z)))spawnDroppedItem(d.key,d.amount,Number(d.x)-.5,Number(d.y)-.55,Number(d.z)-.5)}if(saved?.playerPosition&&Number.isFinite(Number(saved.playerPosition.x))&&Number.isFinite(Number(saved.playerPosition.z)))controls.object.position.set(Number(saved.playerPosition.x),Number(saved.playerPosition.y)||voxelWorld.getHeightAt(Number(saved.playerPosition.x),Number(saved.playerPosition.z)),Number(saved.playerPosition.z));if(saved?.inventory)for(const k of Object.keys(inventory))inventory[k]=Math.max(0,Math.min(9999,Number(saved.inventory[k])||0));if(Array.isArray(saved?.hotbarSlots))hotbarSlots=saved.hotbarSlots.slice(0,8).concat(Array(8).fill(null)).slice(0,8);selectedHotbar=Number(saved?.selectedHotbar)||0;selectedBlock=Number(saved?.selectedBlock)||BLOCK.DIRT;worldClock=Number(saved?.worldClock)||0;currentWorldMeta={...currentWorldMeta,name:saved?.worldName||currentWorldMeta.name,seed:worldSeed,mode:saved?.gameMode||currentWorldMeta.mode,difficulty:saved?.difficulty||currentWorldMeta.difficulty};furnaceQueue=Array.isArray(saved?.furnaceQueue)?saved.furnaceQueue:[];furnaceProgress=Number(saved?.furnaceProgress)||0;}catch(e){console.warn('No se pudo cargar el mundo',e)}}localStorage.setItem('tekaym-last-world',activeRoomCode);voxelWorld.updateStreaming(controls.object.position);streamedChunkX=Math.floor(controls.object.position.x/16);streamedChunkZ=Math.floor(controls.object.position.z/16);syncTorchLights();renderHotbar();spawnProceduralZombies(18);updateInventoryHud();saveWorld();zoneText.textContent=activeRoomCode.startsWith('local-')?'MUNDO LOCAL':'MUNDO '+activeRoomCode;hint.textContent=''}
-function showGameMenu(){if(gameStarted)saveWorld();gameStarted=false;disconnectMultiplayer();gameMenu?.classList.remove('hidden');$('hud').style.display='none';$('touch').style.display='none';$('touchAimSphere').style.display='none';inventoryModal?.classList.add('hidden');renderSavedWorlds()}
+function beginLocalWorld(isNew){const worldConfig=arguments[1]??null;let restoredDirectorMemory=null;creativeInventoryBackup=null;disconnectMultiplayer();miningActive=false;mineSingle=false;miningTarget=null;miningProgress=0;fallPeakY=null;for(const d of droppedItems){scene.remove(d);d.geometry.dispose();d.material.dispose()}droppedItems=[];if(isTouchDevice)requestLandscape();gameStarted=true;$('openDirectorChat')?.classList.remove('hidden');if($('openDirectorChat')){$('openDirectorChat').style.display='grid';$('openDirectorChat').style.visibility='visible';}loginGate.classList.add('hidden');gameMenu.classList.add('hidden');$('worldCreateModal')?.classList.add('hidden');$('settingsModal')?.classList.add('hidden');inventoryModal?.classList.add('hidden');$('hud').style.display='block';$('touch').style.display='';if(isNew){miningActive=false;mineSingle=false;miningTarget=null;miningProgress=0;fallPeakY=null;for(const d of droppedItems){scene.remove(d);d.geometry.dispose();d.material.dispose()}droppedItems=[];worldSeed=Number.isFinite(Number(worldConfig?.seed))&&String(worldConfig?.seed).trim()!==''?Number(worldConfig.seed):Math.floor(Math.random()*2147483000)+1;activeRoomCode=worldConfig?.id||'local-'+Date.now().toString(36);currentWorldMeta={id:activeRoomCode,name:worldConfig?.name||'Mi mundo',seed:worldSeed,mode:worldConfig?.mode||'survival',difficulty:worldConfig?.difficulty||'normal',updatedAt:Date.now()};voxelWorld.dispose();voxelWorld=createVoxelWorld(scene,worldSeed);for(const k of Object.keys(inventory))inventory[k]=0;hotbarSlots=Array(8).fill(null);selectedHotbar=0;selectedBlock=BLOCK.DIRT;if(currentWorldMeta.mode==='creative'){hotbarSlots=[1,2,3,4,5,6,7,8];for(const id of Object.keys(inventory))inventory[id]=9999;}furnaceQueue=[];furnaceProgress=0;worldClock=0;aiWorldDirective={phase:'day',timeScale:1,isNight:false,weather:'clear',weatherIntensity:0};restoredDirectorMemory=null;player.hp=player.maxHp;player.stamina=100;player.hunger=100;player.thirst=100;player.grounded=true;player.jumpVelocity=0;controls.object.position.copy(voxelWorld.safeSpawn());camera.rotation.set(0,0,0);lookYaw=lookPitch=0;}else{miningActive=false;mineSingle=false;miningTarget=null;miningProgress=0;fallPeakY=null;player.grounded=true;player.jumpVelocity=0;activeRoomCode=worldConfig?.id||localStorage.getItem('tekaym-last-world')||'local-default';currentWorldMeta={...currentWorldMeta,...(worldConfig||{}),id:activeRoomCode};try{const saved=JSON.parse(localStorage.getItem(roomSaveKey())||'null');creativeInventoryBackup=saved?.creativeInventoryBackup&&typeof saved.creativeInventoryBackup==='object'?saved.creativeInventoryBackup:null;restoredDirectorMemory=saved?.aiDirectorMemory&&typeof saved.aiDirectorMemory==='object'?saved.aiDirectorMemory:null;aiWorldDirective={...aiWorldDirective,weather:['clear','cloudy','fog','rain','storm'].includes(saved?.worldWeather)?saved.worldWeather:'clear',weatherIntensity:Math.max(0,Math.min(1,Number(saved?.worldWeatherIntensity)||0))};if(Number.isFinite(Number(saved?.worldSeed))){worldSeed=Number(saved.worldSeed);voxelWorld.dispose();voxelWorld=createVoxelWorld(scene,worldSeed);controls.object.position.copy(voxelWorld.safeSpawn())}if(saved?.blocks)voxelWorld.applyChanges(saved.blocks);if(Array.isArray(saved?.droppedItems))for(const d of saved.droppedItems){if(d&&typeof d.key==='string'&&Number.isFinite(Number(d.x))&&Number.isFinite(Number(d.y))&&Number.isFinite(Number(d.z)))spawnDroppedItem(d.key,d.amount,Number(d.x)-.5,Number(d.y)-.55,Number(d.z)-.5)}if(saved?.playerPosition&&Number.isFinite(Number(saved.playerPosition.x))&&Number.isFinite(Number(saved.playerPosition.z)))controls.object.position.set(Number(saved.playerPosition.x),Number(saved.playerPosition.y)||voxelWorld.getHeightAt(Number(saved.playerPosition.x),Number(saved.playerPosition.z)),Number(saved.playerPosition.z));if(saved?.inventory)for(const k of Object.keys(inventory))inventory[k]=Math.max(0,Math.min(9999,Number(saved.inventory[k])||0));if(Array.isArray(saved?.hotbarSlots))hotbarSlots=saved.hotbarSlots.slice(0,8).concat(Array(8).fill(null)).slice(0,8);selectedHotbar=Number(saved?.selectedHotbar)||0;selectedBlock=Number(saved?.selectedBlock)||BLOCK.DIRT;worldClock=Number(saved?.worldClock)||0;currentWorldMeta={...currentWorldMeta,name:saved?.worldName||currentWorldMeta.name,seed:worldSeed,mode:saved?.gameMode||currentWorldMeta.mode,difficulty:saved?.difficulty||currentWorldMeta.difficulty};furnaceQueue=Array.isArray(saved?.furnaceQueue)?saved.furnaceQueue:[];furnaceProgress=Number(saved?.furnaceProgress)||0;}catch(e){console.warn('No se pudo cargar el mundo',e)}}creativeFlying=false;lastJumpTap=0;keys.jump=false;if(currentWorldMeta.mode==='creative'){for(const id of Object.keys(inventory))inventory[id]=9999;}localStorage.setItem('tekaym-last-world',activeRoomCode);voxelWorld.updateStreaming(controls.object.position);streamedChunkX=Math.floor(controls.object.position.x/16);streamedChunkZ=Math.floor(controls.object.position.z/16);syncTorchLights();renderHotbar();spawnProceduralZombies(18);if(restoredDirectorMemory){aiDirectorMemory={...createAIDirector({seed:worldSeed}),...restoredDirectorMemory};aiWorldDirective={...aiWorldDirective,weather:aiDirectorMemory.weather||aiWorldDirective.weather,weatherIntensity:Math.max(0,Math.min(1,Number(aiDirectorMemory.weatherIntensity)||0))};}updateInventoryHud();saveWorld();zoneText.textContent=activeRoomCode.startsWith('local-')?'MUNDO LOCAL':'MUNDO '+activeRoomCode;if(currentWorldMeta.mode==='creative')zoneText.textContent='MODO CREATIVO';const needs=document.querySelector('#hud .needs');if(needs)needs.style.display=currentWorldMeta.mode==='creative'?'none':'';hint.textContent=currentWorldMeta.mode==='creative'?'CREATIVO · Doble toque en brincar para volar · ▲ subir · ○ bajar':''}
+function showGameMenu(){if(gameStarted)saveWorld();gameStarted=false;disconnectMultiplayer();gameMenu?.classList.remove('hidden');$('openDirectorChat')?.classList.add('hidden');if($('openDirectorChat'))$('openDirectorChat').style.display='none';$('directorChat')?.classList.add('hidden');$('hud').style.display='none';$('touch').style.display='none';$('touchAimSphere').style.display='none';inventoryModal?.classList.add('hidden');renderSavedWorlds()}
 
 function audioReady(){if(!audioContext){const C=window.AudioContext||window.webkitAudioContext;if(C)audioContext=new C()}if(audioContext?.state==='suspended')audioContext.resume().catch(()=>{});return audioContext}
 function playTone(freq=220,duration=.09,volume=.035,wave='triangle'){const ac=audioReady();if(!ac)return;const osc=ac.createOscillator(),gain=ac.createGain();osc.type=wave;osc.frequency.setValueAtTime(freq,ac.currentTime);gain.gain.setValueAtTime(.0001,ac.currentTime);gain.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),ac.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+duration);osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+duration+.025)}
@@ -196,6 +246,29 @@ function spawnProceduralZombies(count){
   if(z.parent!==scene)scene.add(z);
  }
  for(let i=count;i<zombies.length;i++)zombies[i].visible=false;
+ aiDirectorMemory=createAIDirector({seed:worldSeed});aiDirectorLastCheck=0;aiDirectorTick=0;
+}
+function updateAIDirector(now){
+ if(connected||!gameStarted||player.dead||now-aiDirectorLastCheck<3000)return;
+ aiDirectorLastCheck=now;aiDirectorTick++;
+ const nearby=zombies.reduce((n,z)=>n+(z.visible?1:0),0);
+ const maxZombies=currentWorldMeta.difficulty==='easy'?8:currentWorldMeta.difficulty==='hard'?24:18;
+ const decision=evaluateDirector({
+  timeOfDay:worldClock,mode:currentWorldMeta.mode,difficulty:currentWorldMeta.difficulty,
+  playerHp:player.hp,hunger:player.hunger,thirst:player.thirst,recentKills:aiRecentKills,recentDeaths:0,
+  nearbyZombies:nearby,maxZombies,torchProtected:isTorchProtected(Math.floor(controls.object.position.x),Math.floor(controls.object.position.z)),
+  safeZone:false,playerCount:1,tick:aiDirectorTick,seed:worldSeed,now
+ },aiDirectorMemory);
+ aiDirectorMemory=decision.memory;aiWorldDirective=decision.world;aiRecentKills=0;
+ const requested=decision.spawns.reduce((sum,spawn)=>sum+spawn.count,0);
+ let spawned=0;
+ for(const z of zombies){
+  if(spawned>=requested)break;
+  if(z.visible)continue;
+  z.position.copy(randomZombiePosition());z.userData.hp=45;z.visible=true;spawned++;
+ }
+ if(decision.event==='horde')showToast('¡La IA detectó presión alta! Se acerca una horda.');
+ else if(decision.event==='ambush')showToast('¡Cuidado! La IA detectó una posible emboscada.');
 }
 function makeAnimal(type){
  const root=new THREE.Group(),mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:.9}),coat=mat(type==='cow'?0xe8e1d5:type==='pig'?0xeaa0a0:0xf3f0e5),dark=mat(0x42352d),pink=mat(0xf08e96),yellow=mat(0xe8b52d),red=mat(0xb52e39);
@@ -210,14 +283,30 @@ function makeAnimal(type){
 }
 function spawnAnimal(type){const a=makeAnimal(type);a.position.copy(randomNearPlayer(8,26));a.userData.id='animal-'+(++animalSequence);scene.add(a);animals.push(a);return a}
 function updateAnimals(now,dt){
- if(!connected&&(worldClock<650||worldClock>=1150)&&animals.filter(a=>a.visible&&!a.userData.networked).length<8&&now-lastAnimalSpawn>2200){spawnAnimal(['chicken','pig','cow'][Math.floor(Math.random()*3)]);lastAnimalSpawn=now}
- for(const a of animals){if(!a.visible)continue;for(const part of a.children){if(part.userData.walkLeg)part.rotation.x=Math.sin(now*.009+part.userData.phase)*.28}if(a.userData.networked){const tx=Number(a.userData.targetX),tz=Number(a.userData.targetZ);if(Number.isFinite(tx)&&Number.isFinite(tz)){a.position.x+=(tx-a.position.x)*Math.min(1,dt*5);a.position.z+=(tz-a.position.z)*Math.min(1,dt*5);a.position.y=voxelWorld.getHeightAt(a.position.x,a.position.z)-1.65}continue}a.userData.nextTurn-=dt;if(a.userData.nextTurn<=0){a.userData.dir=Math.random()*Math.PI*2;a.userData.nextTurn=2+Math.random()*4}
-  const speed=a.userData.type==='chicken'?.58:.34,nx=a.position.x+Math.sin(a.userData.dir)*speed*dt,nz=a.position.z+Math.cos(a.userData.dir)*speed*dt;
-  if(Math.hypot(nx-controls.object.position.x,nz-controls.object.position.z)<36){a.position.x=nx;a.position.z=nz;a.position.y=voxelWorld.getHeightAt(nx,nz)-1.65;a.rotation.y=a.userData.dir}
-  if(Math.hypot(a.position.x-controls.object.position.x,a.position.z-controls.object.position.z)>58)a.visible=false;
+ const activity=Math.max(.15,aiWorldDirective.wildlifeActivity??1),storm=aiWorldDirective.weather==='storm';
+ if(!connected&&isDaylight()&&animals.filter(a=>a.visible&&!a.userData.networked).length<8&&now-lastAnimalSpawn>2200/activity){spawnAnimal(['chicken','pig','cow'][Math.floor(Math.random()*3)]);lastAnimalSpawn=now}
+ for(const a of animals){
+  if(!a.visible)continue;
+  for(const part of a.children){if(part.userData.walkLeg)part.rotation.x=Math.sin(now*.009+part.userData.phase)*.28}
+  if(a.userData.networked){const tx=Number(a.userData.targetX),tz=Number(a.userData.targetZ);if(Number.isFinite(tx)&&Number.isFinite(tz)){a.position.x+=(tx-a.position.x)*Math.min(1,dt*5);a.position.z+=(tz-a.position.z)*Math.min(1,dt*5);a.position.y=voxelWorld.getHeightAt(a.position.x,a.position.z)-1.65}continue}
+  const px=controls.object.position.x,pz=controls.object.position.z,playerDistance=Math.hypot(a.position.x-px,a.position.z-pz);
+  let threatX=px,threatZ=pz,threatDistance=playerDistance;
+  for(const z of zombies){if(!z.visible||z.userData.hp<=0)continue;const d=Math.hypot(a.position.x-z.position.x,a.position.z-z.position.z);if(d<threatDistance){threatDistance=d;threatX=z.position.x;threatZ=z.position.z}}
+  if(threatDistance<9){a.userData.behavior='fleeing';a.userData.dir=Math.atan2(a.position.x-threatX,a.position.z-threatZ);a.userData.nextTurn=.25}
+  else if(storm){a.userData.behavior='sheltering';a.userData.nextTurn=Math.max(a.userData.nextTurn,.8)}
+  else if(aiWorldDirective.phase==='night'){a.userData.behavior='resting';a.userData.nextTurn=Math.max(a.userData.nextTurn,.8)}
+  else {
+   const herdMate=animals.find(other=>other!==a&&other.visible&&!other.userData.networked&&other.userData.type===a.userData.type&&Math.hypot(other.position.x-a.position.x,other.position.z-a.position.z)>2.8&&Math.hypot(other.position.x-a.position.x,other.position.z-a.position.z)<12);
+   if(herdMate){a.userData.behavior='herding';a.userData.dir=Math.atan2(herdMate.position.x-a.position.x,herdMate.position.z-a.position.z);a.userData.nextTurn=.5}
+   else {a.userData.behavior='roaming';a.userData.nextTurn-=dt;if(a.userData.nextTurn<=0){a.userData.dir=Math.random()*Math.PI*2;a.userData.nextTurn=2+Math.random()*4}}
+  }
+  const behaviorScale=a.userData.behavior==='fleeing'?2.1:a.userData.behavior==='sheltering'?.12:a.userData.behavior==='resting'?.08:a.userData.behavior==='herding'?.72:1;
+  const speed=(a.userData.type==='chicken'?.58:.34)*Math.max(.12,activity)*behaviorScale,nx=a.position.x+Math.sin(a.userData.dir)*speed*dt,nz=a.position.z+Math.cos(a.userData.dir)*speed*dt;
+  if(Math.hypot(nx-px,nz-pz)<36){a.position.x=nx;a.position.z=nz;a.position.y=voxelWorld.getHeightAt(nx,nz)-1.65;a.rotation.y=a.userData.dir}
+  if(Math.hypot(a.position.x-px,a.position.z-pz)>58)a.visible=false;
  }
 }
-function jumpPlayer(){if(gameStarted&&!player.dead&&player.grounded){player.jumpVelocity=6.6;player.grounded=false;fallPeakY=controls.object.position.y;}}
+function jumpPlayer(){if(!gameStarted||player.dead)return;if(currentWorldMeta.mode==='creative'){const now=performance.now();if(now-lastJumpTap<360){creativeFlying=!creativeFlying;player.grounded=false;player.jumpVelocity=0;autoJump=null;showToast(creativeFlying?'Vuelo activado · ▲ subir · ○ bajar':'Vuelo desactivado');}lastJumpTap=now;if(creativeFlying){keys.jump=true;return;}if(!player.grounded)return;}if(player.grounded){player.jumpVelocity=6.6;player.grounded=false;fallPeakY=controls.object.position.y;}}
 function canOccupy(x,z,eyeY){
  const footY=eyeY-1.65;
  for(const px of [x-.28,x+.28])for(const pz of [z-.28,z+.28]){
@@ -228,7 +317,7 @@ function canOccupy(x,z,eyeY){
  return true;
 }
 function moveLocal(dt){
- const sprinting=keys.shift&&player.stamina>1,speed=keys.crouch?1.45:(player.stamina<1?2.1:(sprinting?7.2:4.2));
+ const creative=currentWorldMeta.mode==='creative',sprinting=keys.shift&&player.stamina>1,speed=creative?7.2:keys.crouch?1.45:(player.stamina<1?2.1:(sprinting?7.2:4.2));
  const v=new THREE.Vector3((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));
  if(v.lengthSq()){v.normalize();const yaw=isTouchDevice?camera.rotation.y:controls.object.rotation.y,dir=v.applyAxisAngle(new THREE.Vector3(0,1,0),yaw),pos=controls.object.position,next=pos.clone().addScaledVector(dir,speed*dt);
   if(Math.abs(next.x)<99900&&Math.abs(next.z)<99900){if(player.grounded){const current=voxelWorld.getHeightAt(pos.x,pos.z),target=voxelWorld.getHeightAt(next.x,next.z);next.y=current;
@@ -239,12 +328,12 @@ function moveLocal(dt){
   player.stamina=Math.max(0,player.stamina-(sprinting?24:3)*dt)
  }else player.stamina=Math.min(100,player.stamina+22*dt);
  const pos=controls.object.position,ground=voxelWorld.getHeightAt(pos.x,pos.z);
- if(autoJump){autoJump.elapsed+=dt;const t=Math.min(1,autoJump.elapsed/autoJump.duration),ease=t*t*(3-2*t);pos.y=autoJump.from+(autoJump.to-autoJump.from)*ease;if(t>=1){pos.y=autoJump.to;autoJump=null;player.grounded=true;player.jumpVelocity=0}}else if(player.grounded){if(ground<pos.y-.18){fallPeakY=pos.y;player.grounded=false;player.jumpVelocity=0}else{pos.y=ground;player.jumpVelocity=0}}else{const old=pos.y;fallPeakY=Math.max(fallPeakY??pos.y,pos.y);player.jumpVelocity-=18*dt;pos.y+=player.jumpVelocity*dt;if(pos.y<=ground){const fallDistance=(fallPeakY??ground)-ground;pos.y=ground;player.jumpVelocity=0;player.grounded=true;if(fallDistance>4.2&&currentWorldMeta.mode!=='creative'){const damage=Math.min(100,Math.ceil((fallDistance-3.5)*11));player.hp=Math.max(0,player.hp-damage);showToast('Caída de '+Math.round(fallDistance)+' bloques: -'+damage+' de vida');flash();playSfx('hit');if(player.hp<=0&&!player.dead){player.dead=true;setBoot('Has muerto por la caída.');boot.classList.remove('hidden');setTimeout(()=>location.reload(),1200)}}fallPeakY=null}else if(!canOccupy(pos.x,pos.z,pos.y)){pos.y=old;player.jumpVelocity=Math.min(0,player.jumpVelocity)}}
+ if(creative&&creativeFlying){pos.y=Math.max(2,Math.min(46,pos.y+((keys.jump?1:0)-(keys.crouch?1:0))*speed*dt));player.grounded=false;player.jumpVelocity=0;player.stamina=100;}else if(autoJump){autoJump.elapsed+=dt;const t=Math.min(1,autoJump.elapsed/autoJump.duration),ease=t*t*(3-2*t);pos.y=autoJump.from+(autoJump.to-autoJump.from)*ease;if(t>=1){pos.y=autoJump.to;autoJump=null;player.grounded=true;player.jumpVelocity=0}}else if(player.grounded){if(ground<pos.y-.18){fallPeakY=pos.y;player.grounded=false;player.jumpVelocity=0}else{pos.y=ground;player.jumpVelocity=0}}else{const old=pos.y;fallPeakY=Math.max(fallPeakY??pos.y,pos.y);player.jumpVelocity-=18*dt;pos.y+=player.jumpVelocity*dt;if(pos.y<=ground){const fallDistance=(fallPeakY??ground)-ground;pos.y=ground;player.jumpVelocity=0;player.grounded=true;if(fallDistance>4.2&&currentWorldMeta.mode!=='creative'){const damage=Math.min(100,Math.ceil((fallDistance-3.5)*11));player.hp=Math.max(0,player.hp-damage);showToast('Caída de '+Math.round(fallDistance)+' bloques: -'+damage+' de vida');flash();playSfx('hit');if(player.hp<=0&&!player.dead){player.dead=true;setBoot('Has muerto por la caída.');boot.classList.remove('hidden');setTimeout(()=>location.reload(),1200)}}fallPeakY=null}else if(!canOccupy(pos.x,pos.z,pos.y)){pos.y=old;player.jumpVelocity=Math.min(0,player.jumpVelocity)}}
  const cx=Math.floor(pos.x/16),cz=Math.floor(pos.z/16);if(cx!==streamedChunkX||cz!==streamedChunkZ){streamedChunkX=cx;streamedChunkZ=cz;voxelWorld.updateStreaming(pos)}
 }
 function updateNeeds(dt){
- if(currentWorldMeta.mode==='creative')return;
- player.hunger=Math.max(0,player.hunger-.18*dt);player.thirst=Math.max(0,player.thirst-.26*dt);
+ if(currentWorldMeta.mode==='creative'){player.hp=player.maxHp;player.stamina=100;player.hunger=100;player.thirst=100;return;}
+ const rates=getSurvivalRates(aiWorldDirective.weather,aiWorldDirective.phase);player.hunger=Math.max(0,player.hunger-rates.hunger*dt);player.thirst=Math.max(0,player.thirst-rates.thirst*dt);
  if(player.hunger===0||player.thirst===0)player.hp=Math.max(0,player.hp-.8*dt);
  if(player.hp<=0&&!player.dead){player.dead=true;setBoot('Has muerto. Recargando…');boot.classList.remove('hidden');setTimeout(()=>location.reload(),1200)}
 }
@@ -261,11 +350,66 @@ function renderSavedWorlds(){
  const status=$('menuStatus');if(status)status.textContent=worlds.length?worlds.length+' mundo(s) guardado(s) en este dispositivo.':'Crea tu primer mundo para empezar.';
 }
 let currentWorldMeta={id:'local-default',name:'Mi mundo',seed:7919,mode:'survival',difficulty:'normal'};
+let creativeInventoryBackup=null;
+function setWorldMode(mode,{announce=true}={}){
+ const next=mode==='creative'?'creative':'survival',previous=currentWorldMeta.mode;
+ if(previous===next)return false;
+ if(next==='creative'){
+  creativeInventoryBackup={inventory:{...inventory},hotbarSlots:[...hotbarSlots],selectedHotbar};
+  currentWorldMeta.mode='creative';
+  for(const id of Object.keys(inventory))inventory[id]=9999;
+  hotbarSlots=Object.keys(inventory).slice(0,8);selectedHotbar=0;
+  player.hp=player.maxHp;player.stamina=100;player.hunger=100;player.thirst=100;player.dead=false;
+  creativeFlying=false;player.grounded=true;player.jumpVelocity=0;autoJump=null;
+  for(const z of zombies)z.visible=false;
+ }else{
+  currentWorldMeta.mode='survival';
+  const backup=creativeInventoryBackup;
+  if(backup){for(const id of Object.keys(inventory))inventory[id]=Math.max(0,Number(backup.inventory[id])||0);hotbarSlots=[...backup.hotbarSlots];selectedHotbar=backup.selectedHotbar;creativeInventoryBackup=null;}
+  else{for(const id of Object.keys(inventory))inventory[id]=0;hotbarSlots=Array(8).fill(null);selectedHotbar=0;}
+  creativeFlying=false;player.grounded=true;player.jumpVelocity=0;autoJump=null;
+ }
+ const creative=next==='creative';
+ const needs=document.querySelector('#hud .needs');if(needs)needs.style.display=creative?'none':'';
+ if(zoneText)zoneText.textContent=creative?'MODO CREATIVO':'SUPERVIVENCIA';
+ if(hint)hint.textContent=creative?'CREATIVO · Doble toque en brincar para volar · ▲ subir · ○ bajar':'SUPERVIVENCIA · WASD · Mouse para mirar · clic para minar · clic derecho para colocar';
+ updateInventoryHud();updateHud();saveWorld();
+ if(announce)showToast(creative?'Modo creativo activado. Inventario completo e inmortalidad.':'Modo supervivencia activado. Tus objetos anteriores fueron restaurados.');
+ return true;
+}
+function directorReply(message){
+ const text=String(message||'').trim(),lower=text.toLocaleLowerCase('es');
+ if(!text)return 'Aquí estoy. Escribe /ayuda para ver mis comandos.';
+ if(/^\/(creative|creativo|c)$/i.test(text)||/^\/modo\s+(creative|creativo)$/i.test(text)){setWorldMode('creative');return 'Modo creativo activado. Eres inmortal, no tienes hambre y puedes volar.';}
+ if(/^\/(survival|supervivencia|s)$/i.test(text)||/^\/modo\s+(survival|supervivencia)$/i.test(text)){setWorldMode('survival');return 'Modo supervivencia activado. Vuelven el hambre, la sed y el daño.';}
+ if(/^\/ayuda$/i.test(text))return 'Comandos: /creativo, /supervivencia, /modo creativo, /modo supervivencia y /estado.';
+ if(/^\/estado$/i.test(text))return 'Mundo: '+currentWorldMeta.name+'. Modo: '+(currentWorldMeta.mode==='creative'?'creativo':'supervivencia')+'. Hora: '+(isNight()?'noche':'día')+'. Clima: '+(aiWorldDirective.weather||'despejado')+'.';
+ if(/^(hola|holi|buenas|hey|qué tal|que tal|buenos días|buenas tardes|buenas noches)/i.test(lower)||lower.includes('salud'))return '¡Hola! Soy Tekaym, el Director IA de este mundo. Vigilo el clima, el ciclo de día y noche y los eventos. ¿Qué construiremos hoy?';
+ if(lower.includes('quién eres')||lower.includes('quien eres'))return 'Soy Tekaym, el Director IA. Administro el ritmo del mundo, el clima, la noche y la presión de los zombis.';
+ if(lower.includes('clima')||lower.includes('tiempo'))return 'El clima actual es '+(aiWorldDirective.weather||'despejado')+'. Intensidad: '+Math.round((aiWorldDirective.weatherIntensity||0)*100)+'%.';
+ if(lower.includes('hora')||lower.includes('noche')||lower.includes('día')||lower.includes('dia'))return 'Ahora es de '+(isNight()?'noche':'día')+'. Mi ciclo de mundo está en fase '+(aiWorldDirective.phase||'día')+'.';
+ if(lower.includes('zombi')||lower.includes('zombie'))return 'Tengo '+zombies.filter(z=>z.visible&&z.userData.hp>0).length+' zombis activos cerca. En supervivencia aumento la presión durante la noche.';
+ return 'Te escucho. Puedo hablarte del mundo, clima, ciclo y zombis. Escribe /ayuda para ver los comandos disponibles.';
+}
+function addDirectorMessage(who,message){
+ const log=$('directorChatLog');if(!log)return;
+ const line=document.createElement('div');line.className='directorChatMessage '+(who==='you'?'you':'director');
+ const name=document.createElement('b');name.textContent=who==='you'?'TÚ':'TEKAYM';
+ const body=document.createElement('span');body.textContent=message;
+ line.append(name,body);log.appendChild(line);log.scrollTop=log.scrollHeight;
+}
+function sendDirectorChat(){
+ const input=$('directorChatInput');if(!input)return;
+ const message=input.value.trim();if(!message)return;
+ addDirectorMessage('you',message);input.value='';
+ addDirectorMessage('director',directorReply(message));
+}
+
 function saveWorld(){
  try{
   const meta={...currentWorldMeta,id:activeRoomCode||currentWorldMeta.id,seed:worldSeed,updatedAt:Date.now()};
   currentWorldMeta=meta;putSavedWorld(meta);
-  localStorage.setItem(roomSaveKey(),JSON.stringify({blocks:voxelWorld.serializeChanges(),inventory,selectedBlock,selectedHotbar,hotbarSlots,worldSeed,worldName:meta.name,gameMode:meta.mode,difficulty:meta.difficulty,playerPosition:{x:controls.object.position.x,y:controls.object.position.y,z:controls.object.position.z},droppedItems:droppedItems.map(d=>({key:String(d.userData.key),amount:d.userData.amount,x:d.position.x,y:d.position.y,z:d.position.z})),worldClock,furnaceQueue,furnaceProgress,updatedAt:Date.now()}));
+  localStorage.setItem(roomSaveKey(),JSON.stringify({blocks:voxelWorld.serializeChanges(),inventory,selectedBlock,selectedHotbar,hotbarSlots,worldSeed,worldName:meta.name,gameMode:meta.mode,difficulty:meta.difficulty,playerPosition:{x:controls.object.position.x,y:controls.object.position.y,z:controls.object.position.z},droppedItems:droppedItems.map(d=>({key:String(d.userData.key),amount:d.userData.amount,x:d.position.x,y:d.position.y,z:d.position.z})),worldClock,worldWeather:aiWorldDirective.weather,worldWeatherIntensity:aiWorldDirective.weatherIntensity,aiDirectorMemory,creativeInventoryBackup,furnaceQueue,furnaceProgress,updatedAt:Date.now()}));
  }catch(e){console.warn('[TEKAYM] No se pudo guardar el mundo',e)}
 }
 function loadRoomInventory(){
@@ -325,22 +469,27 @@ function craftIronAxe(){if(!hasStation(BLOCK.CRAFTING_TABLE)){hint.textContent='
 function craftIronShovel(){if(!hasStation(BLOCK.CRAFTING_TABLE)){hint.textContent='Necesitas una mesa de trabajo cerca.';return;}craftRecipe({ironIngot:1,sticks:2},'ironShovel',1,'Pala de hierro');}
 function craftIronPickaxe(){if(!hasStation(BLOCK.CRAFTING_TABLE)){hint.textContent='Necesitas una mesa de trabajo cerca.';return;}craftRecipe({ironIngot:3,sticks:2},'ironPickaxe',1,'Pico de hierro');}
 function smeltIron(){if(!hasStation(BLOCK.FURNACE)){hint.textContent='Primero fabrica y coloca un horno cerca.';return;}if(!inventory[BLOCK.IRON_ORE]){hint.textContent='Necesitas mineral de hierro.';return;}if(inventory.furnaceFuel<=0&&inventory.coal<=0){hint.textContent='Necesitas carbón como combustible.';return;}if(!consumeFurnaceFuel())return;inventory[BLOCK.IRON_ORE]--;inventory.ironIngot++;hint.textContent='Fundiste 1 lingote de hierro.';playSfx('cook');updateInventoryHud();saveWorld();}
+function horizontalPlayerForward(){const yaw=controls.object.rotation.y;return new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)).normalize();}
 function attack(){
- if(player.dead||player.cooldown>0)return;player.cooldown=.65;playSfx('hit');
- const origin=controls.object.position.clone(),forward=new THREE.Vector3();camera.getWorldDirection(forward);let best=null,bestD=2.5,bestType='zombie';
- for(const z of zombies){if(!z.visible||z.userData.hp<=0)continue;const to=z.position.clone().add(new THREE.Vector3(0,.8,0)).sub(origin),d=to.length();if(d>bestD)continue;to.normalize();if(forward.dot(to)<.15)continue;if(d<bestD){best=z;bestD=d;bestType='zombie'}}
- for(const animal of animals){if(!animal.visible)continue;const to=animal.position.clone().add(new THREE.Vector3(0,.55,0)).sub(origin),d=to.length();if(d>bestD)continue;to.normalize();if(forward.dot(to)<.15)continue;if(d<bestD){best=animal;bestD=d;bestType='animal'}}
- if(!best)return;playSfx('hit');
+ if(player.dead||player.cooldown>0){lastAttackDebug={blocked:player.dead?'dead':'cooldown',cooldown:player.cooldown};return}player.cooldown=.65;playSfx('hit');
+ const origin=controls.object.position.clone(),forward=horizontalPlayerForward();let best=null,bestD=2.5,bestType='zombie';const candidates=[];
+ for(const z of zombies){if(!z.visible||z.userData.hp<=0)continue;const to=z.position.clone().add(new THREE.Vector3(0,.8,0)).sub(origin);to.y=0;const d=to.length();to.normalize();const dot=forward.dot(to);candidates.push({id:z.userData.id||'zombie',distance:d,dot,hp:z.userData.hp});if(d>bestD)continue;if(dot<.15)continue;if(d<bestD){best=z;bestD=d;bestType='zombie'}}
+ for(const animal of animals){if(!animal.visible)continue;const to=animal.position.clone().add(new THREE.Vector3(0,.55,0)).sub(origin);to.y=0;const d=to.length();if(d>bestD)continue;to.normalize();if(forward.dot(to)<.15)continue;if(d<bestD){best=animal;bestD=d;bestType='animal'}}
+ if(!best){lastAttackDebug={reason:'no-target',origin:{x:origin.x,y:origin.y,z:origin.z},forward:{x:forward.x,z:forward.z},candidates};return}playSfx('hit');
  const held=hotbarSlots[selectedHotbar];const damage=held==='ironSword'?60:held==='stoneSword'?45:held==='sword'?30:held==='ironAxe'?40:held==='stoneAxe'?35:held==='axe'?28:5;
  if(bestType==='animal'){if(connected&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'animal_attack',targetId:best.userData.id,weapon:inventory.ironSword?'ironSword':inventory.stoneSword?'stoneSword':inventory.sword?'sword':inventory.ironAxe?'ironAxe':inventory.stoneAxe?'stoneAxe':inventory.axe?'axe':'knife'}));return}best.userData.hp-=damage;if(best.userData.hp<=0){if(best.userData.type==='cow'){spawnDroppedItem('rawBeef',2,best.position.x,best.position.y,best.position.z,0x9a3f3c);if(Math.random()<.7)spawnDroppedItem('leather',1,best.position.x+.2,best.position.y,best.position.z+.2,0x7b5035)}else if(best.userData.type==='pig')spawnDroppedItem('rawPork',2,best.position.x,best.position.y,best.position.z,0xb96d69);else{spawnDroppedItem('rawChicken',1,best.position.x,best.position.y,best.position.z,0xe8c8a5);if(Math.random()<.75)spawnDroppedItem('feathers',1,best.position.x+.2,best.position.y,best.position.z+.2,0xe8e6d8)}best.visible=false;hint.textContent=best.userData.type==='cow'?'Vaca: deja carne de res y a veces cuero.':best.userData.type==='pig'?'Cerdo: deja carne de cerdo.':'Pollo: deja pollo y a veces plumas.';updateInventoryHud();saveWorld()}return}
  if(socket?.readyState===WebSocket.OPEN&&connected)socket.send(JSON.stringify({type:'knife_attack',targetId:best.userData.id,weapon:inventory.ironSword?'ironSword':inventory.stoneSword?'stoneSword':inventory.sword?'sword':inventory.ironAxe?'ironAxe':inventory.stoneAxe?'stoneAxe':inventory.axe?'axe':'knife'}));
- else if(!connected){best.userData.hp-=damage;if(best.userData.hp<=0){best.visible=false;setTimeout(()=>{if(isNight()){best.position.copy(randomZombiePosition());best.userData.hp=45;best.visible=true}},4000)}}
+ else if(!connected){const before=best.userData.hp;best.userData.hp-=damage;lastAttackDebug={reason:'hit',id:best.userData.id||'zombie',distance:bestD,damage,before,after:best.userData.hp,connected};if(best.userData.hp<=0){aiRecentKills=Math.min(30,aiRecentKills+1);aiTotalKills++;best.visible=false;setTimeout(()=>{if(isNight()){best.position.copy(randomZombiePosition());best.userData.hp=45;best.visible=true}},4000)}}
 }
 function eatFood(){const type=inventory.cookedBeef?'cookedBeef':inventory.cookedPork?'cookedPork':inventory.cookedChicken?'cookedChicken':inventory.rawBeef?'rawBeef':inventory.rawPork?'rawPork':inventory.rawChicken?'rawChicken':null;if(!type){hint.textContent='No tienes carne. Caza animales para conseguir comida.';return}inventory[type]--;const cooked=type.startsWith('cooked');player.hunger=Math.min(100,player.hunger+(cooked?55:28));hint.textContent=cooked?'Comiste carne cocida: +55 de hambre.':'Comiste carne cruda: +28 de hambre. Cocínala para recuperar más.';playSfx('cook');updateInventoryHud();updateHud();saveWorld()}
-addEventListener('keydown',e=>{if(document.activeElement?.tagName==='INPUT')return;if(gameStarted&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();setKey(e,true)});
-addEventListener('keyup',e=>setKey(e,false));
+addEventListener('keydown',e=>{if(document.activeElement?.tagName==='INPUT')return;if(gameStarted&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='Space')keys.jump=true;setKey(e,true)});
+addEventListener('keyup',e=>{if(e.code==='Space')keys.jump=false;setKey(e,false)});
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Space')jumpPlayer();if(e.code==='KeyE'){if(inventoryModal?.classList.contains('hidden')){if(!interactWithBlock())openInventory()}else closeInventory()}if(e.code==='Escape'){if(!inventoryModal?.classList.contains('hidden'))closeInventory();else if(gameStarted)showGameMenu()}if(e.code==='KeyQ')placeSelectedBlock();if(e.code==='KeyR')selectHotbar((selectedHotbar+1)%8);if(e.code==='KeyF')eatFood();if(e.code.startsWith('Digit')&&Number(e.code.slice(-1))>=1&&Number(e.code.slice(-1))<=8)selectHotbar(Number(e.code.slice(-1))-1);});
 $('eatFood')?.addEventListener('click',eatFood);$('openInventory')?.addEventListener('click',openInventory);$('closeInventory')?.addEventListener('click',closeInventory);
+$('openDirectorChat')?.addEventListener('click',()=>{$('directorChat')?.classList.toggle('hidden');if(!$('directorChat')?.classList.contains('hidden'))$('directorChatInput')?.focus()});
+$('closeDirectorChat')?.addEventListener('click',()=>{$('directorChat')?.classList.add('hidden');$('directorChatInput')?.blur()});
+$('directorChatForm')?.addEventListener('submit',e=>{e.preventDefault();sendDirectorChat()});
+
 $('newLocalWorldButton')?.addEventListener('click',()=>{$('worldCreateModal')?.classList.remove('hidden');$('worldNameInput').value='Mi mundo';$('worldSeedInput').value='';});
 $('cancelWorldCreate')?.addEventListener('click',()=>$('worldCreateModal')?.classList.add('hidden'));
 $('randomSeedButton')?.addEventListener('click',()=>$('worldSeedInput').value=String(Math.floor(Math.random()*2147483000)+1));
@@ -536,6 +685,7 @@ function installTouch(){
  for(const [id,key] of padKeys)bindHold(id,key);
  const crouch=$('touchCrouch');if(crouch)crouch.addEventListener('click',()=>{keys.crouch=!keys.crouch;crouch.classList.toggle('active',keys.crouch);crouch.textContent=keys.crouch?'●':'○'});
  $('touchJump')?.addEventListener('pointerdown',e=>{e.preventDefault();jumpPlayer()});
+ $('touchJump')?.addEventListener('pointerup',()=>{keys.jump=false});$('touchJump')?.addEventListener('pointercancel',()=>{keys.jump=false});
  let activePointer=null,startX=0,startY=0,lastX=0,lastY=0,startedAt=0,moved=false,mineTimer=0,holdMining=false,activeNdc=null;
  const sphere=$('touchAimSphere');
  const stopMine=()=>{if(mineTimer)clearTimeout(mineTimer);mineTimer=0;holdMining=false;miningActive=false;mineSingle=false;miningTarget=null;miningProgress=0;resetMiningIndicator()};
@@ -567,6 +717,40 @@ async function bootGame(){setBoot('Cargando Tekaym Online…');await loadAssets(
 bootGame().catch(e=>{console.error('[TEKAYM BOOT]',e);setBoot('No se pudo preparar el juego. Recarga la aplicación.')});
 function isNight(){return worldClock>=650&&worldClock<1150}
  function isDaylight(){return worldClock<650||worldClock>=1150}
- function updateDayCycle(dt){worldClock=(worldClock+dt)%1200;const phase=worldClock/1200*Math.PI*2,elevation=Math.sin(phase),day=THREE.MathUtils.clamp((elevation+.12)/.5,0,1),twilight=THREE.MathUtils.clamp(1-Math.abs(elevation)*4,0,1);const daylight=day*day*(3-2*day);const skyDay=new THREE.Color(0x8bc5e8),skyNight=new THREE.Color(0x071020),skyDawn=new THREE.Color(0xe99560),sky=new THREE.Color().copy(skyNight).lerp(skyDay,daylight).lerp(skyDawn,twilight*.42);scene.background.copy(sky);scene.fog.color.copy(sky);light.intensity=.08+daylight*1.55;light.color.set(isNight()?0x9bb8ed:0xffe2b8);light.position.set(Math.cos(phase)*45,Math.sin(phase)*42,16);hemi.intensity=.25+daylight*1.4;hemi.color.set(isNight()?0x536baf:0xb9e3ff);hemi.groundColor.set(isNight()?0x111a2a:0x4b613c);if(worldClockText){const label=worldClock<600?'DÍA':worldClock<650?'ATARDECER':worldClock<1150?'NOCHE':'AMANECER';const total=Math.floor(worldClock/1200*24*60),hh=String(Math.floor(total/60)).padStart(2,'0'),mm=String(total%60).padStart(2,'0');worldClockText.textContent=label+' · '+hh+':'+mm}const nowNight=isNight(),px=controls.object.position.x,py=controls.object.position.y,pz=controls.object.position.z;sunMesh.position.set(px+Math.cos(phase)*100,py+Math.sin(phase)*82,pz-55);moonMesh.position.set(px-Math.cos(phase)*92,py-Math.sin(phase)*76,pz-48);sunMesh.visible=!nowNight;moonMesh.visible=nowNight||worldClock>=600&&worldClock<650||worldClock>=1150;starField.position.set(px,py,pz);starField.visible=nowNight;if(nowNight&&!nightActive){nightActive=true;if(currentWorldMeta.mode!=='creative'&&currentWorldMeta.difficulty!=='peaceful'){let n=0;for(const z of zombies){if(n++>=7)break;z.position.copy(randomZombiePosition());z.userData.hp=45;z.visible=true}}}else if(!nowNight&&nightActive){nightActive=false;for(const z of zombies)z.visible=false}for(const z of zombies)if(!nowNight||currentWorldMeta.mode==='creative'||currentWorldMeta.difficulty==='peaceful')z.visible=false;updateAnimals(performance.now(),dt);}
- function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(heldVisual){if(heldSwing>0){heldSwing=Math.max(0,heldSwing-dt*5.8);const swing=Math.sin((1-heldSwing)*Math.PI);heldVisual.rotation.x=-.45-swing*.95;heldVisual.rotation.z=-.12+swing*.16}else{heldVisual.rotation.x+=(-.45-heldVisual.rotation.x)*Math.min(1,dt*10);heldVisual.rotation.z+=(-.12-heldVisual.rotation.z)*Math.min(1,dt*10)}}updateMining(dt);updateDroppedItems(dt,now);for(let i=blockParticles.length-1;i>=0;i--){const p=blockParticles[i];p.userData.life-=dt;p.userData.velocity.y-=8*dt;p.position.addScaledVector(p.userData.velocity,dt);p.rotation.x+=dt*5;p.rotation.z+=dt*4;if(p.userData.life<=0){scene.remove(p);p.geometry.dispose();p.material.dispose();blockParticles.splice(i,1)}}if(gameStarted&&!player.dead){if(now-lastAutoSave>(Math.max(5,Math.min(60,Number(localStorage.getItem('tekaym-autosave-seconds'))||10))*1000)){saveWorld();lastAutoSave=now}updateDayCycle(dt);moveLocal(dt);updateNeeds(dt);updateFurnace(dt);player.cooldown=Math.max(0,player.cooldown-dt);for(const z of zombies){if(!z.visible)continue;for(const part of z.children){if(part.userData.isZombieArm)part.rotation.x=Math.sin(now*.006+part.userData.side)*.16}if(connected&&Number.isFinite(z.userData.targetX)&&Number.isFinite(z.userData.targetZ)){const tx=z.userData.targetX,tz=z.userData.targetZ;z.position.x+=(tx-z.position.x)*(1-Math.exp(-10*dt));z.position.z+=(tz-z.position.z)*(1-Math.exp(-10*dt));}else if(!connected){const to=controls.object.position.clone().sub(z.position);to.y=0;const d=to.length();if(d<14&&d>1.3){to.normalize();z.position.addScaledVector(to,z.userData.speed*dt);z.position.y=voxelWorld.getHeightAt(z.position.x,z.position.z)-1.65;z.rotation.y=Math.atan2(to.x,to.z)}}z.position.y=voxelWorld.getHeightAt(z.position.x,z.position.z)-1.65;}sendMove(now);updateHud()}renderer.render(scene,camera);requestAnimationFrame(animate)}
+function updateWeatherEffects(dt){
+ const weather=aiWorldDirective.weather,intensity=aiWorldDirective.weatherIntensity||0,raining=weather==='rain'||weather==='storm';
+ rainLines.visible=raining;rainLines.position.set(controls.object.position.x,controls.object.position.y-8,controls.object.position.z);
+ if(raining){rainMaterial.opacity=.18+intensity*.62;const fall=(weather==='storm'?19:13)*dt;for(let i=0;i<rainCount;i++){const j=i*6;rainPositions[j+1]-=fall;rainPositions[j+4]-=fall;if(rainPositions[j+1]<1){const x=Math.random()*38-19,z=Math.random()*38-19,y=18+Math.random()*12;rainPositions[j]=x;rainPositions[j+1]=y;rainPositions[j+2]=z;rainPositions[j+3]=x-.06;rainPositions[j+4]=y-1.15;rainPositions[j+5]=z-.06;}}rainGeometry.attributes.position.needsUpdate=true;}
+ if(weather==='storm'&&stormFlashTimer<=0&&performance.now()>=nextStormFlashAt){stormFlashTimer=.12+Math.random()*.16;nextStormFlashAt=performance.now()+6500+Math.random()*11500;}
+ stormFlashTimer=Math.max(0,stormFlashTimer-dt);stormFlashLight.intensity=stormFlashTimer>0?(stormFlashTimer>.09?5.5:2.2):0;
+ stormFlashLight.position.set(controls.object.position.x+3,controls.object.position.y+9,controls.object.position.z-5);
+ if(weather!=='storm'){stormFlashTimer=0;stormFlashLight.intensity=0;}
+}
+function updateDayCycle(dt){worldClock=(worldClock+dt*(aiWorldDirective.timeScale||1))%1200;const phase=worldClock/1200*Math.PI*2,elevation=Math.sin(phase),day=THREE.MathUtils.clamp((elevation+.12)/.5,0,1),twilight=THREE.MathUtils.clamp(1-Math.abs(elevation)*4,0,1);const daylight=day*day*(3-2*day);const skyDay=new THREE.Color(0x8bc5e8),skyNight=new THREE.Color(0x071020),skyDawn=new THREE.Color(0x9bb9c9),sky=new THREE.Color().copy(skyNight).lerp(skyDay,daylight).lerp(skyDawn,twilight*.42);const weather=aiWorldDirective.weather,intensity=aiWorldDirective.weatherIntensity||0,weatherTint=weather==='storm'?0x34465d:weather==='rain'?0x607c9c:weather==='fog'?0xb1b8bf:weather==='cloudy'?0x9ba9b6:0xffffff;if(weather!=='clear')sky.lerp(new THREE.Color(weatherTint),intensity*.32);scene.background.copy(sky);scene.fog.color.copy(sky);scene.fog.near=weather==='fog'?7:weather==='storm'?16:weather==='rain'?24:52;scene.fog.far=weather==='fog'?58:weather==='storm'?82:weather==='rain'?102:weather==='cloudy'?112:125;light.intensity=(isNight()?.52:.12+daylight*1.75)*(weather==='storm'?.52:weather==='rain'?.76:weather==='cloudy'?.88:1);light.color.set(isNight()?0x9bb8ed:0xffe2b8);light.position.set(Math.cos(phase)*45,Math.sin(phase)*42,16);hemi.intensity=isNight()?1.35:.45+daylight*2.05;hemi.color.set(isNight()?0x879bcf:0xb9e3ff);hemi.groundColor.set(isNight()?0x39485f:0x4b613c);if(worldClockText){const label=worldClock<600?'DÍA':worldClock<650?'ATARDECER':worldClock<1150?'NOCHE':'AMANECER';const total=Math.floor(worldClock/1200*24*60),hh=String(Math.floor(total/60)).padStart(2,'0'),mm=String(total%60).padStart(2,'0');worldClockText.textContent=label+' · '+hh+':'+mm}const nowNight=isNight(),px=controls.object.position.x,py=controls.object.position.y,pz=controls.object.position.z;sunMesh.position.set(px+Math.cos(phase)*100,py+Math.sin(phase)*82,pz-55);moonMesh.position.set(px-Math.cos(phase)*92,py-Math.sin(phase)*76,pz-48);sunMesh.visible=!nowNight;moonMesh.visible=nowNight||worldClock>=600&&worldClock<650||worldClock>=1150;starField.position.set(px,py,pz);starField.visible=nowNight;updateWeatherEffects(dt);if(nowNight&&!nightActive){nightActive=true}else if(!nowNight&&nightActive){nightActive=false;for(const z of zombies)z.visible=false}for(const z of zombies)if(!nowNight||currentWorldMeta.mode==='creative'||currentWorldMeta.difficulty==='peaceful')z.visible=false;updateAnimals(performance.now(),dt);}
+ function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(heldVisual){if(heldSwing>0){heldSwing=Math.max(0,heldSwing-dt*5.8);const swing=Math.sin((1-heldSwing)*Math.PI);heldVisual.rotation.x=-.45-swing*.95;heldVisual.rotation.z=-.12+swing*.16}else{heldVisual.rotation.x+=(-.45-heldVisual.rotation.x)*Math.min(1,dt*10);heldVisual.rotation.z+=(-.12-heldVisual.rotation.z)*Math.min(1,dt*10)}}updateMining(dt);updateDroppedItems(dt,now);for(let i=blockParticles.length-1;i>=0;i--){const p=blockParticles[i];p.userData.life-=dt;p.userData.velocity.y-=8*dt;p.position.addScaledVector(p.userData.velocity,dt);p.rotation.x+=dt*5;p.rotation.z+=dt*4;if(p.userData.life<=0){scene.remove(p);p.geometry.dispose();p.material.dispose();blockParticles.splice(i,1)}}if(gameStarted&&!player.dead){if(now-lastAutoSave>(Math.max(5,Math.min(60,Number(localStorage.getItem('tekaym-autosave-seconds'))||10))*1000)){saveWorld();lastAutoSave=now}updateDayCycle(dt);updateAIDirector(now);moveLocal(dt);updateNeeds(dt);updateFurnace(dt);player.cooldown=Math.max(0,player.cooldown-dt);for(const z of zombies){if(!z.visible)continue;for(const part of z.children){if(part.userData.isZombieArm)part.rotation.x=Math.sin(now*.006+part.userData.side)*.16}if(connected&&Number.isFinite(z.userData.targetX)&&Number.isFinite(z.userData.targetZ)){const tx=z.userData.targetX,tz=z.userData.targetZ;z.position.x+=(tx-z.position.x)*(1-Math.exp(-10*dt));z.position.z+=(tz-z.position.z)*(1-Math.exp(-10*dt));}else if(!connected){const to=controls.object.position.clone().sub(z.position);to.y=0;const d=to.length();const awareness=aiWorldDirective.zombieAwareness??14;if(d<awareness&&d>1.3){to.normalize();z.position.addScaledVector(to,z.userData.speed*(aiWorldDirective.zombieSpeedMultiplier||1)*dt);z.position.y=voxelWorld.getHeightAt(z.position.x,z.position.z)-1.65;z.rotation.y=Math.atan2(to.x,to.z)}}z.position.y=voxelWorld.getHeightAt(z.position.x,z.position.z)-1.65;}sendMove(now);updateHud()}renderer.render(scene,camera);requestAnimationFrame(animate)}
+
+// Test-only telemetry is available solely on a local development server with ?e2e=1.
+if((location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSearchParams(location.search).has('e2e')){
+ Object.defineProperty(window,'__TEKAYM_E2E__',{configurable:false,writable:false,value:Object.freeze({
+  spawnClearance:()=>{const p=controls.object.position;let obstructions=0;for(let x=-18;x<=18;x++)for(let z=-18;z<=18;z++){if(Math.hypot(x,z)>18)continue;const wx=Math.floor(p.x)+x,wz=Math.floor(p.z)+z,ground=Math.floor(voxelWorld.getHeightAt(wx,wz)-2.65);for(let y=ground+1;y<=ground+8;y++){const id=voxelWorld.getBlock(wx,y,wz);if(id===5||id===6)obstructions++;}}return obstructions;},snapshot:()=>({animals:animals.filter(a=>a.visible&&!a.userData.networked).map(a=>({id:a.userData.id,type:a.userData.type,behavior:a.userData.behavior,x:a.position.x,z:a.position.z})),gameStarted,keys:{...keys},position:{x:controls.object.position.x,y:controls.object.position.y,z:controls.object.position.z},hp:player.hp,stamina:player.stamina,hunger:player.hunger,thirst:player.thirst,grounded:player.grounded,jumpVelocity:player.jumpVelocity,worldClock,night:isNight(),visibleZombies:zombies.filter(z=>z.visible&&z.userData.hp>0).length,zombieHealth:zombies.filter(z=>z.visible&&z.userData.hp>0).map(z=>z.userData.hp),attackDebug:lastAttackDebug,playerDead:player.dead,cooldown:player.cooldown,yaw:controls.object.rotation.y,savedWorlds:getSavedWorlds().length,worldName:currentWorldMeta.name,gameMode:currentWorldMeta.mode,creativeFlying,directorChatOpen:!$('directorChat')?.classList.contains('hidden'),inventoryUnlocked:Object.keys(inventory).filter(k=>(inventory[k]||0)>0).length,hotbarSlots:[...hotbarSlots],animalSkins:animals.filter(a=>a.visible).map(a=>({type:a.userData.type,textured:a.children.some(part=>part.material?.map instanceof THREE.Texture)})),worldDirective:{...aiWorldDirective},renderStats:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries},directorRecentKills:aiRecentKills,directorTotalKills:aiTotalKills,directorPressure:aiDirectorMemory.pressure,rainVisible:rainLines.visible,stormFlashIntensity:stormFlashLight.intensity,ambientLight:hemi.intensity,directionalLight:light.intensity,fogNear:scene.fog.near,fogFar:scene.fog.far}),
+  setClock:value=>{const n=Number(value);if(!Number.isFinite(n)||n<0||n>=1200)throw new RangeError('Invalid test clock');worldClock=n;nightActive=false;aiDirectorLastCheck=0;updateAIDirector(performance.now());updateDayCycle(0);return {...aiWorldDirective};},
+  groundPlayer:()=>{const p=controls.object.position;p.y=voxelWorld.getHeightAt(p.x,p.z);player.grounded=true;player.jumpVelocity=0;autoJump=null;fallPeakY=null;},
+  jump:()=>{player.jumpVelocity=6.6;player.grounded=false;fallPeakY=controls.object.position.y;return player.jumpVelocity;},
+  setTrainingZombieHealth:value=>{const z=zombies.find(item=>item.userData.id==='e2e-training-zombie');if(!z)throw new Error('Training zombie missing');z.userData.hp=Math.max(1,Math.min(45,Number(value)||1));return z.userData.hp;},
+  spawnTrainingZombie:()=>{worldClock=660;nightActive=false;let z=zombies.find(item=>item.userData.id==='e2e-training-zombie');if(!z){z=new THREE.Group();const material=new THREE.MeshStandardMaterial({color:0x477a52});const body=new THREE.Mesh(new THREE.BoxGeometry(.58,.78,.3),material);body.position.y=.94;z.add(body);const head=new THREE.Mesh(new THREE.BoxGeometry(.46,.46,.42),material);head.position.y=1.58;z.add(head);z.userData={id:'e2e-training-zombie',hp:45,speed:0,phase:0};zombies.push(z);scene.add(z);}const forward=horizontalPlayerForward();z.position.copy(controls.object.position).addScaledVector(forward,1.2);z.position.y-=.8;player.cooldown=0;connected=false;z.userData.hp=45;z.visible=true;return z.userData.hp;},
+  refreshDirector:()=>{aiDirectorLastCheck=0;updateAIDirector(performance.now());return {...aiWorldDirective};},
+  setNeedsForTest:(hunger=100,thirst=100)=>{player.hunger=Math.max(0,Math.min(100,Number(hunger)));player.thirst=Math.max(0,Math.min(100,Number(thirst)));return {hunger:player.hunger,thirst:player.thirst};},
+   simulateNeedsForTest:seconds=>{const duration=Math.max(0,Math.min(120,Number(seconds)||0));updateNeeds(duration);return {hunger:player.hunger,thirst:player.thirst};},
+   setWeatherForTest:(weather,intensity=0)=>{if(!['clear','cloudy','fog','rain','storm'].includes(weather))throw new RangeError('Invalid test weather');const amount=Math.max(0,Math.min(1,Number(intensity)||0));aiWorldDirective={...aiWorldDirective,weather,weatherIntensity:amount};aiDirectorMemory={...aiDirectorMemory,weather,weatherIntensity:amount};return {...aiWorldDirective};},
+  triggerStormFlashForTest:()=>{aiWorldDirective={...aiWorldDirective,weather:'storm',weatherIntensity:1};stormFlashTimer=.2;nextStormFlashAt=performance.now()+60000;},
+  spawnAnimalForTest:(x=controls.object.position.x+4,z=controls.object.position.z,type='chicken',freeze=false)=>{if(!['chicken','pig','cow'].includes(type))throw new RangeError('Invalid animal skin');const a=spawnAnimal(type);a.position.set(Number(x),voxelWorld.getHeightAt(Number(x),Number(z))-1.65,Number(z));a.userData.dir=0;a.userData.nextTurn=10;a.userData.networked=Boolean(freeze);a.visible=true;return a.userData.id;},
+  findBlockForTest:id=>{const p=controls.object.position,cx=Math.floor(p.x),cz=Math.floor(p.z),wanted=Number(id);if(wanted===5){for(let x=cx-40;x<=cx+40;x+=1){if(x%5!==0)continue;for(let z=cz-40;z<=cz+40;z+=1){if(z%5!==0)continue;const top=Math.floor(voxelWorld.getHeightAt(x,z)-2.65);for(let y=top+1;y<=top+6;y++)if(voxelWorld.getBlock(x,y,z)===wanted)return {x,y,z,id:wanted};}}return null;}for(let radius=0;radius<=3;radius++)for(let x=-radius;x<=radius;x++)for(let z=-radius;z<=radius;z++){if(Math.max(Math.abs(x),Math.abs(z))!==radius)continue;const wx=cx+x,wz=cz+z,top=Math.floor(voxelWorld.getHeightAt(wx,wz)-2.65);for(let y=1;y<=top;y++)if(voxelWorld.getBlock(wx,y,wz)===wanted)return {x:wx,y,z:wz,id:wanted};}return null;},
+  breakBlockForTest:(x,y,z)=>{const id=voxelWorld.getBlock(Number(x),Number(y),Number(z));return id?voxelWorld.breakBlockAt(Number(x),Number(y),Number(z),id):false;},
+  setCreativeFlightForTest:value=>{creativeFlying=Boolean(value);player.grounded=!creativeFlying;player.jumpVelocity=0;return creativeFlying;},
+  setCameraFovForTest:value=>{camera.fov=Math.max(35,Math.min(75,Number(value)||75));camera.rotation.x=-.3;camera.updateProjectionMatrix();return camera.fov;},
+   updateAnimalsForTest:(now=performance.now(),dt=1)=>{updateAnimals(Number(now),Math.max(0,Math.min(2,Number(dt)||0)));return animals.filter(a=>a.visible&&!a.userData.networked).map(a=>({id:a.userData.id,behavior:a.userData.behavior,x:a.position.x,z:a.position.z}));},
+   save:()=>saveWorld()
+ })});
+}
+
 updateHud();requestAnimationFrame(animate);
